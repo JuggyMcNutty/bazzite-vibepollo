@@ -19,8 +19,6 @@ COPY rpm /ctx/rpm
 COPY scripts/build-rpms.sh /ctx/scripts/build-rpms.sh
 RUN --mount=type=secret,id=mok_key,required=true \
     --mount=type=secret,id=mok_der,required=true \
-    --mount=type=cache,target=/root/.npm \
-    --mount=type=cache,target=/var/cache/libdnf5 \
     test -n "${VIBEPOLLO_VERSION}" && \
     VIBEPOLLO_VERSION="${VIBEPOLLO_VERSION}" \
     MOK_KEY_FILE=/run/secrets/mok_key MOK_DER_FILE=/run/secrets/mok_der \
