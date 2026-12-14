@@ -19,6 +19,10 @@ OUT_DIR=${OUT_DIR:-/out}
 UPSTREAM_REPO=${UPSTREAM_REPO:-https://github.com/Nonary/Vibepollo.git}
 TOP=${RPM_TOPDIR:-/var/tmp/rpmbuild}
 SRC=$TOP/upstream
+# On Bazzite /root -> /var/roothome, which does not exist in a container
+# build; npm/cmake need a writable HOME and cache dir.
+export HOME=/var/tmp/build-home npm_config_cache=/var/tmp/build-home/.npm
+mkdir -p "$npm_config_cache"
 
 log() { printf '\n==> %s\n' "$*"; }
 
