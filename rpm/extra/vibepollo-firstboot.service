@@ -1,0 +1,14 @@
+[Unit]
+Description=Prepare Vibepollo on this Bazzite deployment
+Documentation=https://github.com/Nonary/Vibepollo
+After=local-fs.target systemd-sysusers.service systemd-udevd.service firewalld.service
+Wants=systemd-udevd.service
+Before=vibepollo-session-controller.service vibeshine-vkms.service display-manager.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/libexec/vibeshine/vibepollo-firstboot
+
+[Install]
+WantedBy=multi-user.target

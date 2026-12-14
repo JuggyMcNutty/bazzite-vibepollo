@@ -1,0 +1,7 @@
+.git
+.github
+.pi
+out
+*.md
+*.pem
+*.key

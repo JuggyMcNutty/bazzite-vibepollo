@@ -1,0 +1,135 @@
+#!/usr/bin/bash
+# Interactive Vibepollo setup for Bazzite (replaces upstream linux_install.sh).
+#
+#   vibepollo-bazzite-setup [setup|status|enroll|enable|disable|portal] [USER]
+#
+# Invoked by `ujust vibepollo-setup`. Re-running is safe.
+set -uo pipefail
+export LC_ALL=C
+
+LIBEXEC=/usr/libexec/vibeshine
+DRM_INSTALL=$LIBEXEC/vibeshine-drm-install
+MACHINE_HOST=$LIBEXEC/vibepollo-machine-host
+CERT=/usr/share/vibepollo/mok/vibepollo-mok.der
+MIN_MAJOR=6 MIN_MINOR=16
+
+b=$(tput bold 2>/dev/null || :) n=$(tput sgr0 2>/dev/null || :)
+say() { printf '%s==>%s %s\n' "$b" "$n" "$*"; }
+warn() { printf '%swarning:%s %s\n' "$b" "$n" "$*" >&2; }
+die() { printf '%serror:%s %s\n' "$b" "$n" "$*" >&2; exit 1; }
+
+need_root() {
+  if ((EUID != 0)); then
+    exec sudo --preserve-env=VIBEPOLLO_USER "$0" "$@"
+  fi
+}
+
+target_user() {
+  local u=${1:-${VIBEPOLLO_USER:-${SUDO_USER:-}}}
+  if [[ -z $u || $u == root ]]; then
+    u=$(loginctl list-sessions --no-legend 2>/dev/null |
+      awk '$3 != "root" && $3 != "" {print $3; exit}')
+  fi
+  [[ -n $u ]] || die "could not determine the desktop user; pass it explicitly"
+  id "$u" >/dev/null 2>&1 || die "user '$u' does not exist"
+  printf '%s\n' "$u"
+}
+
+check_requirements() {
+  local k maj min
+  k=$(uname -r)
+  maj=${k%%.*} min=${k#*.} min=${min%%.*}
+  if ((maj < MIN_MAJOR || (maj == MIN_MAJOR && min < MIN_MINOR))); then
+    warn "kernel $k is older than $MIN_MAJOR.$MIN_MINOR; virtual displays will not work"
+  fi
+  [[ $(jq -r '."base-image-name"' /usr/share/ublue-os/image-info.json 2>/dev/null) == kinoite ]] ||
+    warn "Vibepollo's Linux host targets KDE Plasma (Wayland); this image is not KDE-based"
+  [[ -f $CERT ]] || die "image is missing $CERT (not a vibepollo image?)"
+  rpm -q vibepollo-kmod >/dev/null 2>&1 || die "vibepollo-kmod is not installed in this image"
+}
+
+sb_enabled() { [[ $(mokutil --sb-state 2>/dev/null) == *'SecureBoot enabled'* ]]; }
+cert_enrolled() { [[ $(mokutil --test-key "$CERT" 2>/dev/null) == *'is already enrolled'* ]]; }
+
+do_enroll() {
+  if ! sb_enabled; then
+    say "Secure Boot is disabled; module key enrollment is not required."
+    return 0
+  fi
+  if cert_enrolled; then
+    say "Vibepollo module-signing key is already enrolled."
+    return 0
+  fi
+  say "Secure Boot is enabled. The Vibepollo kernel modules are signed with this"
+  say "image's key, which must be enrolled once in the firmware MOK manager."
+  openssl x509 -inform DER -in "$CERT" -noout -subject -fingerprint -sha256
+  echo
+  say "You will be asked for a one-time password. After rebooting, the blue"
+  say "MOK manager appears: choose 'Enroll MOK' -> 'Continue' -> 'Yes', enter"
+  say "that password, then 'Reboot'."
+  "$DRM_INSTALL" enroll-key || die "mokutil enrollment request failed"
+  return 2
+}
+
+do_enable() {
+  local user=$1
+  say "Configuring Vibepollo for desktop user '$user'"
+  "$MACHINE_HOST" configure "$user" || die "vibepollo configure $user failed"
+  systemctl enable --now vibepollo-session-controller.service ||
+    die "could not start vibepollo-session-controller.service"
+  say "Vibepollo is enabled."
+}
+
+do_status() {
+  echo "image:   $(sed -n 's/^VIBEPOLLO_VERSION=//p' /usr/share/vibepollo/build-info.env 2>/dev/null) on $(uname -r)"
+  echo "kmod:    $(rpm -q vibepollo-kmod 2>/dev/null)"
+  echo "secureboot: $(mokutil --sb-state 2>/dev/null | head -1)"
+  if sb_enabled; then
+    cert_enrolled && echo "mok:     enrolled" || echo "mok:     NOT enrolled (run: ujust vibepollo-setup enroll)"
+  fi
+  "$DRM_INSTALL" status 2>&1 | sed 's/^/drm:     /'
+  for u in vibepollo-firstboot vibepollo-session-controller vibepollo vibeshine-vkms; do
+    printf '%-32s %s / %s\n' "$u" "$(systemctl is-enabled "$u" 2>/dev/null)" "$(systemctl is-active "$u" 2>/dev/null)"
+  done
+}
+
+next_steps() {
+  cat <<EOF
+
+${b}Next steps${n}
+  1. Log in to Plasma (Wayland) as the configured user.
+  2. Open https://localhost:47990, create the Web UI login, then pair Moonlight.
+  3. Status:  ujust vibepollo-setup status
+EOF
+}
+
+action=${1:-setup}
+case "$action" in
+  status) do_status; exit ;;
+  portal) xdg-open https://localhost:47990; exit ;;
+  help | -h | --help)
+    sed -n '2,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+esac
+
+need_root "$@"
+check_requirements
+case "$action" in
+  enroll)
+    do_enroll; rc=$?
+    ((rc == 2)) && say "Reboot now to finish enrollment." ; exit 0 ;;
+  enable)
+    do_enable "$(target_user "${2:-}")"; next_steps ;;
+  disable)
+    systemctl disable --now vibepollo-session-controller.service vibepollo.service ;;
+  setup)
+    user=$(target_user "${2:-}")
+    systemctl start vibepollo-firstboot.service || :
+    do_enroll; rc=$?
+    do_enable "$user"
+    if ((rc == 2)); then
+      say "${b}Reboot required${n}: approve the MOK request, then streaming is available."
+    fi
+    next_steps
+    ;;
+  *) die "unknown action '$action' (setup|status|enroll|enable|disable|portal)" ;;
+esac

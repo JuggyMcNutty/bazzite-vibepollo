@@ -1,0 +1,55 @@
+#!/usr/bin/bash
+# One-shot, non-interactive host preparation for Vibepollo on Bazzite.
+#
+# The RPM scriptlets do not run lifecycle steps during the image build, so
+# this unit performs the parts that need a live system. It is idempotent and
+# re-runs after each image update (keyed on the deployed Vibepollo version).
+set -uo pipefail
+export LC_ALL=C
+
+state=/var/lib/vibepollo-bazzite
+stamp="$state/firstboot.done"
+info=/usr/share/vibepollo/build-info.env
+log() { echo "vibepollo-firstboot: $*"; }
+
+current=$(cat "$info" 2>/dev/null || echo unknown)
+if [[ -f $stamp && $(cat "$stamp") == "$current" ]]; then
+  log "already prepared for this image"
+  exit 0
+fi
+install -d -m0755 "$state"
+
+# 1. Accounts. bootc keeps a machine-local /etc, so accounts created in the
+#    image build are not guaranteed to exist after the /etc merge.
+systemd-sysusers /usr/lib/sysusers.d/vibepollo.conf \
+  /usr/lib/sysusers.d/vibeshine-vkms.conf || log "warning: sysusers failed"
+
+# 2. udev rules for uinput/uhid and the input group membership.
+udevadm control --reload-rules || :
+udevadm trigger --property-match=DEVNAME=/dev/uinput || :
+udevadm trigger --property-match=DEVNAME=/dev/uhid || :
+modprobe uinput || :
+modprobe uhid || :
+
+# 3. Firewall: open the Vibepollo service if firewalld is running.
+if systemctl -q is-active firewalld.service; then
+  if firewall-cmd -q --permanent --query-service=vibepollo; then
+    log "firewalld already allows vibepollo"
+  else
+    firewall-cmd -q --permanent --add-service=vibepollo &&
+      firewall-cmd -q --reload && log "opened firewalld service vibepollo"
+  fi
+fi
+
+# 4. Upstream DKMS leftovers must never run on an image-based system.
+systemctl disable vibeshine-drm-setup.service 2>/dev/null || :
+
+# 5. Report module trust. Never prompts; enrollment is the setup helper's job.
+if /usr/libexec/vibeshine/vibeshine-drm-install signing-status; then
+  log "module signing key is trusted"
+else
+  log "module signing key is NOT enrolled yet - run: ujust vibepollo-setup"
+fi
+
+printf '%s\n' "$current" >"$stamp"
+log "done"

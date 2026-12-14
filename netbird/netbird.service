@@ -1,0 +1,26 @@
+# Vendor unit for the image. Upstream's RPM %post runs `netbird service
+# install`, which writes a unit into /etc at install time; that cannot run in
+# an image build (no systemd) and /etc is machine-local on bootc anyway.
+# Equivalent to upstream's generated unit, but logs to the journal and uses
+# systemd-managed state/log directories under /var.
+[Unit]
+Description=NetBird mesh network client
+Documentation=https://docs.netbird.io/
+ConditionFileIsExecutable=/usr/bin/netbird
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=5
+StartLimitBurst=10
+
+[Service]
+ExecStart=/usr/bin/netbird service run --log-level info --daemon-addr unix:///var/run/netbird.sock --log-file console
+EnvironmentFile=-/etc/sysconfig/netbird
+Environment=SYSTEMD_UNIT=netbird
+StateDirectory=netbird
+StateDirectoryMode=0700
+LogsDirectory=netbird
+Restart=always
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

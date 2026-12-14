@@ -1,0 +1,124 @@
+---
+name: build
+
+"on":
+  schedule:
+    # Daily. Bazzite stable moves ~weekly, upstream ad hoc.
+    - cron: "0 6 * * *"
+  push:
+    branches: [main]
+    paths-ignore: ["**.md"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Upstream Vibepollo tag (blank = latest stable)"
+        required: false
+        default: ""
+      force:
+        description: "Rebuild even if nothing changed"
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  resolve:
+    runs-on: ubuntu-24.04
+    outputs:
+      upstream_version: ${{ steps.r.outputs.upstream_version }}
+      netbird_version: ${{ steps.r.outputs.netbird_version }}
+      matrix: ${{ steps.r.outputs.matrix }}
+      build: ${{ steps.r.outputs.build }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Resolve upstream release and base images
+        id: r
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          REPO_SHA: ${{ github.sha }}
+          VERSION_OVERRIDE: ${{ inputs.version }}
+          FORCE: ${{ inputs.force || github.event_name == 'push' }}
+          VARIANTS: bazzite bazzite-deck
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          export IMAGE_REGISTRY="ghcr.io/${OWNER,,}"
+          bash scripts/resolve-versions.sh
+
+  build:
+    needs: resolve
+    if: needs.resolve.outputs.build == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    permissions:
+      contents: write
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.resolve.outputs.matrix) }}
+    env:
+      VERSION: ${{ needs.resolve.outputs.upstream_version }}
+      NETBIRD_VERSION: ${{ needs.resolve.outputs.netbird_version }}
+      VARIANT: ${{ matrix.variant }}
+      IMAGE_NAME: ${{ matrix.variant }}-vibepollo
+      BASE_IMAGE: ${{ matrix.base_image }}
+      BASE_DIGEST: ${{ matrix.base_digest }}
+      BASE_VERSION: ${{ matrix.base_version }}
+      REPO_SHA: ${{ github.sha }}
+      SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Free disk space
+        uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+          swap-storage: false
+
+      - name: Container storage on /mnt
+        run: bash scripts/ci/storage.sh
+
+      - name: MOK secrets to tmpfs
+        env:
+          MOK_KEY: ${{ secrets.MOK_KEY }}
+          MOK_DER: ${{ secrets.MOK_DER }}
+        run: bash scripts/ci/mok.sh secrets
+
+      - name: Build and smoke-test image
+        run: bash scripts/ci/build-image.sh
+
+      - name: Scrub MOK secrets
+        if: always()
+        run: '[ -z "${MOK_DIR:-}" ] || rm -rf "$MOK_DIR"'
+
+      - uses: sigstore/cosign-installer@v3
+
+      - name: Push, sign, release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_ACTOR: ${{ github.actor }}
+          COSIGN_PRIVATE_KEY: ${{ secrets.COSIGN_PRIVATE_KEY }}
+          COSIGN_PASSWORD: ${{ secrets.COSIGN_PASSWORD }}
+          OWNER: ${{ github.repository_owner }}
+        run: |
+          export IMAGE="ghcr.io/${OWNER,,}/$IMAGE_NAME"
+          bash scripts/ci/publish.sh
+
+      - name: Upload RPMs (artifact)
+        uses: actions/upload-artifact@v4
+        with:
+          name: rpms-${{ matrix.variant }}-${{ env.VERSION }}
+          path: out/*.rpm

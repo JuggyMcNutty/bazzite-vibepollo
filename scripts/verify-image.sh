@@ -1,0 +1,76 @@
+#!/usr/bin/env bash
+# In-image CI gates, run in the final Containerfile stage after the RPMs are
+# installed. Any failure aborts the image build.
+set -euo pipefail
+export LC_ALL=C
+fail() { echo "verify-image: FAIL: $*" >&2; exit 1; }
+ok() { echo "verify-image: ok: $*"; }
+
+kver=$(ls /usr/lib/modules)
+[[ $(wc -w <<<"$kver") -eq 1 ]] || fail "expected one kernel, got: $kver"
+
+# 1. Every ELF we ship resolves against the image's libraries.
+missing=0
+while IFS= read -r f; do
+  [[ $(file -b "$f") == ELF* ]] || continue
+  # "not found" covers both missing sonames and missing symbol versions
+  # ("version `X' not found"), i.e. a link against newer build-stage libs.
+  out=$(ldd "$f" 2>&1) || :
+  if grep -q 'not found' <<<"$out"; then
+    echo "$f:"; grep 'not found' <<<"$out"; missing=1
+  fi
+done < <(rpm -ql vibepollo | grep -E '^/usr/(bin/vibepollo|libexec/vibeshine/|lib64/libvibeshine)' | while read -r p; do [[ -f $p ]] && echo "$p"; done)
+((missing == 0)) || fail "unresolved shared libraries"
+ok "all ELF dependencies resolve"
+
+# 2. Modules: right kernel, signed by our MOK, visible to modprobe.
+want=$(openssl x509 -inform DER -in /usr/share/vibepollo/mok/vibepollo-mok.der -noout -serial |
+  sed 's/^serial=//; s/://g' | tr a-f A-F)
+for m in vibeshine_drm vibeshine_ds5; do
+  path=$(modinfo -k "$kver" -n "$m") || fail "$m not found by modinfo for $kver"
+  [[ $(realpath "$path") == /usr/lib/modules/$kver/extra/vibeshine/* ]] || fail "$m resolves to unexpected $path"
+  vm=$(modinfo -F vermagic "$path" | cut -d' ' -f1)
+  [[ $vm == "$kver" ]] || fail "$m vermagic $vm != $kver"
+  got=$(modinfo -F sig_key "$path" | tr -d ':' | tr a-f A-F)
+  [[ -n $got && $got == "$want" ]] || fail "$m not signed by the Vibepollo MOK"
+  ok "$m vermagic=$vm signer=$(modinfo -F signer "$path")"
+done
+
+# 3. Capabilities / ownership survived image packaging.
+caps_broker=$(getcap /usr/libexec/vibeshine/vibepollo-session-broker)
+[[ $caps_broker == *cap_kill,cap_setgid,cap_setuid=p ]] || fail "broker caps: $caps_broker"
+caps_host=$(getcap /usr/libexec/vibeshine/vibepollo-host)
+[[ $caps_host == *cap_sys_admin,cap_sys_nice=p ]] || fail "host caps: $caps_host"
+[[ $(stat -c '%U:%G:%a' /usr/libexec/vibeshine/vibepollo-host) == root:vibepollo:750 ]] ||
+  fail "vibepollo-host ownership $(stat -c '%U:%G:%a' /usr/libexec/vibeshine/vibepollo-host)"
+[[ -u /usr/lib64/libvibeshine-kwin-gpu.so ]] || fail "kwin bridge not setuid"
+[[ -z $(getcap /usr/bin/vibepollo 2>/dev/null) ]] || fail "public vibepollo binary has caps"
+ok "file capabilities and modes"
+
+# 4. Packaged-module mode is wired in.
+grep -q 'vibepollo-bazzite: packaged-module mode' /usr/libexec/vibeshine/vibeshine-drm-install ||
+  fail "drm installer missing packaged-module mode"
+grep -q 'vibepollo-bazzite: packaged-module mode' /usr/libexec/vibeshine/vibeshine-ds5-install ||
+  fail "ds5 installer missing packaged-module mode"
+ok "installers use packaged modules"
+
+# 5. Services.
+systemctl is-enabled vibepollo-firstboot.service >/dev/null || fail "firstboot not enabled"
+[[ $(systemctl is-enabled vibeshine-drm-setup.service 2>/dev/null || true) != enabled ]] ||
+  fail "vibeshine-drm-setup.service must not be enabled (DKMS path)"
+ok "units"
+
+# 6. NetBird CLI + UI.
+rpm -q netbird netbird-ui >/dev/null || fail "netbird packages missing"
+systemctl is-enabled netbird.service >/dev/null || fail "netbird.service not enabled"
+[[ ! -e /etc/systemd/system/netbird.service ]] || fail "netbird unit generated in /etc (scriptlets ran)"
+nb_missing=$(ldd /usr/bin/netbird-ui 2>&1 | grep 'not found' || true)
+[[ -z $nb_missing ]] || fail "netbird-ui unresolved libraries: $nb_missing"
+ok "netbird $(rpm -q --qf '%{VERSION}' netbird) + UI"
+
+# 7. No secrets or Arch leftovers in the image.
+leaked=$(find / -xdev \( -path /proc -o -path /sys -o -path /run \) -prune -o \
+  \( -name 'mok.key' -o -name '*vibepollo*.key' -o -name 'mok_key' \) -print)
+[[ -z $leaked ]] || fail "private key material found in image: $leaked"
+[[ ! -e /usr/share/libalpm ]] || fail "libalpm hooks present"
+ok "no private key material"

@@ -1,0 +1,60 @@
+---
+name: pr
+
+# Validate changes without publishing. Fork PRs have no secrets, so the
+# build signs with a throwaway MOK and the image is discarded.
+"on":
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: shellcheck
+        run: |
+          shellcheck scripts/*.sh scripts/ci/*.sh \
+            rpm/extra/vibepollo-firstboot rpm/extra/vibepollo-bazzite-setup
+      - name: Overlay applies to latest upstream stable
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: bash scripts/ci/check-overlay.sh
+
+  build:
+    needs: lint
+    runs-on: ubuntu-24.04
+    timeout-minutes: 240
+    env:
+      IMAGE_NAME: pr-test
+      BASE_IMAGE: ghcr.io/ublue-os/bazzite
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: jlumbroso/free-disk-space@v1.3.1
+        with:
+          tool-cache: true
+          android: true
+          dotnet: true
+          haskell: true
+          large-packages: true
+          docker-images: true
+      - run: bash scripts/ci/storage.sh
+      - run: bash scripts/ci/mok.sh throwaway
+      - name: Build (bazzite only)
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          api=https://api.github.com/repos/Nonary/Vibepollo/releases/latest
+          VERSION=$(curl -fsSL -H "Authorization: Bearer $GITHUB_TOKEN" \
+            "$api" | jq -r .tag_name)
+          BASE_DIGEST=$(skopeo inspect --format '{{.Digest}}' \
+            "docker://$BASE_IMAGE:stable")
+          export VERSION BASE_DIGEST
+          bash scripts/ci/build-image.sh

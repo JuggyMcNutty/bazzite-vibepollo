@@ -1,0 +1,9 @@
+# Never commit signing material
+*.pem
+*.key
+mok.der
+!cosign.pub
+# Local build outputs
+out/
+.pi/
+.ruff_cache/
