@@ -1,6 +1,8 @@
 # Vibepollo on Bazzite: modules are prebuilt in the image (vibepollo-kmod),
 # so the upstream DKMS build unit must stay off.
 enable vibepollo-firstboot.service
+# Mirrors pairings into the opt-in Gaming Mode profile (no-op until enabled).
+enable vibepollo-gamemode-sync.path
 disable vibeshine-drm-setup.service
 # The controller is enabled by `ujust vibepollo-setup` once a user is chosen.
 disable vibepollo-session-controller.service

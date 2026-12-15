@@ -23,6 +23,16 @@ done < <(rpm -ql vibepollo | grep -E '^/usr/(bin/vibepollo|libexec/vibeshine/|li
 ((missing == 0)) || fail "unresolved shared libraries"
 ok "all ELF dependencies resolve"
 
+# 1b. Patched Gaming Mode compositor: links, runs, carries the capture protocol.
+gs=/usr/libexec/vibepollo/gamescope
+[[ -x $gs ]] || fail "$gs missing"
+if [[ $(ldd "$gs" 2>&1) == *"not found"* ]]; then fail "$gs has unresolved libraries"; fi
+grep -q vibeshine_capture_v1 "$gs" || fail "$gs lacks vibeshine_capture_v1"
+[[ $(getcap "$gs") == *cap_sys_nice=eip* ]] || fail "$gs lacks cap_sys_nice"
+"$gs" --help >/dev/null 2>&1 || fail "$gs --help failed"
+[[ -x /usr/bin/gamescope ]] || fail "stock gamescope missing (fallback)"
+ok "patched gamescope $(sed -n 's/^GAMESCOPE_BASE=//p' /usr/share/vibepollo/build-info.env)"
+
 # 2. Modules: right kernel, signed by our MOK, visible to modprobe.
 want=$(openssl x509 -inform DER -in /usr/share/vibepollo/mok/vibepollo-mok.der -noout -serial |
   sed 's/^serial=//; s/://g' | tr a-f A-F)

@@ -1,0 +1,60 @@
+#!/usr/bin/bash
+# Run Vibepollo as the desktop user inside Bazzite's Gaming Mode (gamescope).
+#
+# The machine host (vibepollo.service) only binds to a Plasma session, so in
+# Gaming Mode this user-session host captures gamescope's own PipeWire stream
+# instead. It shares the machine host's Moonlight identity via the profile
+# that vibepollo-gamemode-sync keeps up to date.
+set -euo pipefail
+export LC_ALL=C
+
+die() { printf 'vibepollo-gamemode: %s\n' "$*" >&2; exit 1; }
+log() { printf 'vibepollo-gamemode: %s\n' "$*" >&2; }
+
+profile=${XDG_CONFIG_HOME:-$HOME/.config}/vibepollo-gamemode
+runtime=${XDG_RUNTIME_DIR:-}
+[[ -f $profile/enabled ]] || { log "not enabled (ujust vibepollo-setup gamemode)"; exit 0; }
+[[ -f $profile/vibepollo.conf ]] ||
+  die "no profile yet; run 'ujust vibepollo-setup gamemode' once from Desktop Mode"
+[[ $runtime == /* && -d $runtime && ! -L $runtime && $(stat -c %u "$runtime") == "$(id -u)" ]] ||
+  die "XDG_RUNTIME_DIR is unusable"
+
+# gamescope-session-plus keeps GAMESCOPE_WAYLAND_DISPLAY private to its own
+# script and Bazzite does not publish gamescope-environment. Find the live
+# compositor: a gamescope-N socket owned by us that advertises gamescope_pipewire.
+find_display() {
+  local s name
+  for s in "$runtime"/gamescope-[0-9]*; do
+    name=${s##*/}
+    [[ $name =~ ^gamescope-[0-9]+$ && -S $s && ! -L $s && $(stat -c %u "$s") == "$(id -u)" ]] || continue
+    if [[ $(WAYLAND_DISPLAY=$name timeout 3 wayland-info 2>/dev/null) == *"'gamescope_pipewire'"* ]]; then
+      printf '%s\n' "$name"; return 0
+    fi
+  done
+  return 1
+}
+
+display=
+for _ in $(seq 60); do
+  display=$(find_display) && break
+  sleep 1
+done
+[[ -n $display ]] || die "no running gamescope compositor found"
+
+# The Desktop Mode machine host owns the same ports; its controller stops it
+# once the Plasma session is gone. Wait for that instead of failing to bind.
+for _ in $(seq 60); do
+  systemctl -q is-active vibepollo.service || break
+  sleep 1
+done
+systemctl -q is-active vibepollo.service && die "machine host vibepollo.service is still running"
+
+hdr=SDR
+[[ $(WAYLAND_DISPLAY=$display timeout 3 wayland-info 2>/dev/null) == *"'vibeshine_capture_v1'"* ]] && hdr=HDR10
+log "capturing gamescope display $display ($hdr capable)"
+
+# Never inherit Plasma's display variables from the user manager.
+unset WAYLAND_DISPLAY DISPLAY XAUTHORITY
+export GAMESCOPE_WAYLAND_DISPLAY=$display
+cd "$profile"
+exec /usr/bin/vibepollo "$profile/vibepollo.conf"

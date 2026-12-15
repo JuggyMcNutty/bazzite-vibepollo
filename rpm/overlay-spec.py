@@ -76,6 +76,12 @@ Source102: vibepollo-bazzite-setup
 Source103: 60-custom.just
 Source104: 90-vibepollo.preset
 Source105: vibepollo-mok.der
+Source106: vibepollo-gamemode
+Source107: vibepollo-gamemode.service
+Source108: vibepollo-gamemode-sync
+Source109: vibepollo-gamemode-sync.service
+Source110: vibepollo-gamemode-sync.path
+Source111: vibepollo-gamescope-select
 """
 
 EXTRA_INSTALL = """\
@@ -87,6 +93,13 @@ install -Dm0755 %{SOURCE102} %{buildroot}%{_bindir}/vibepollo-bazzite-setup
 install -Dm0644 %{SOURCE103} %{buildroot}%{_datadir}/ublue-os/just/60-custom.just
 install -Dm0644 %{SOURCE104} %{buildroot}%{_presetdir}/90-vibepollo.preset
 install -Dm0644 %{SOURCE105} %{buildroot}%{_datadir}/vibepollo/mok/vibepollo-mok.der
+# Gaming Mode (gamescope) user-session host.
+install -Dm0755 %{SOURCE106} %{buildroot}%{_prefix}/libexec/vibeshine/vibepollo-gamemode
+install -Dm0644 %{SOURCE107} %{buildroot}%{_userunitdir}/vibepollo-gamemode.service
+install -Dm0755 %{SOURCE108} %{buildroot}%{_prefix}/libexec/vibeshine/vibepollo-gamemode-sync
+install -Dm0644 %{SOURCE109} %{buildroot}%{_unitdir}/vibepollo-gamemode-sync.service
+install -Dm0644 %{SOURCE110} %{buildroot}%{_unitdir}/vibepollo-gamemode-sync.path
+install -Dm0644 %{SOURCE111} %{buildroot}%{_datadir}/vibepollo-bazzite/gamescope-select
 # Ship upstream's DKMS sources only for reference; the image uses vibepollo-kmod.
 # CUDA/TrueHDR are disabled; drop anything that slipped in.
 rm -rf %{buildroot}%{_libdir}/vibeshine/truehdr
@@ -100,6 +113,12 @@ EXTRA_FILES = """\
 %{_bindir}/vibepollo-bazzite-setup
 %{_datadir}/ublue-os/just/60-custom.just
 %{_presetdir}/90-vibepollo.preset
+%{_prefix}/libexec/vibeshine/vibepollo-gamemode
+%{_prefix}/libexec/vibeshine/vibepollo-gamemode-sync
+%{_userunitdir}/vibepollo-gamemode.service
+%{_unitdir}/vibepollo-gamemode-sync.service
+%{_unitdir}/vibepollo-gamemode-sync.path
+%{_datadir}/vibepollo-bazzite/gamescope-select
 # (mok cert is covered by upstream %{_datadir}/vibepollo/**)
 """
 

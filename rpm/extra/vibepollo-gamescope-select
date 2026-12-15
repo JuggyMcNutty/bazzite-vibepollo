@@ -1,0 +1,15 @@
+# shellcheck shell=sh
+# Sourced by gamescope-session-plus for each client (installed as
+# /usr/share/vibepollo/gamescope-select and linked from
+# /etc/gamescope-session-plus/sessions.d/{steam,ogui-steam} by firstboot).
+#
+# Use the Vibepollo-patched gamescope (HDR10 stream capture) only when it is
+# present, executable, built for this exact image, and not opted out.
+# Otherwise leave GAMESCOPE_BIN unset so the stock /usr/bin/gamescope runs.
+_vp_gs=/usr/libexec/vibepollo/gamescope
+if [ -z "${GAMESCOPE_BIN:-}" ] && [ -x "$_vp_gs" ] &&
+   [ ! -e "${XDG_CONFIG_HOME:-$HOME/.config}/vibepollo-gamemode/stock-gamescope" ] &&
+   "$_vp_gs" --help >/dev/null 2>&1; then
+  GAMESCOPE_BIN=$_vp_gs
+fi
+unset _vp_gs

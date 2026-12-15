@@ -1,0 +1,7 @@
+[Unit]
+Description=Mirror the Vibepollo machine identity into the Gaming Mode profile
+ConditionPathExists=/etc/vibepollo/machine.conf
+
+[Service]
+Type=oneshot
+ExecStart=/usr/libexec/vibeshine/vibepollo-gamemode-sync

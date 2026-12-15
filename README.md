@@ -49,7 +49,9 @@ digest triggers a rebuild on the next scheduled run.
 | `rpm/patches/packaged-modules.py` | adds a packaged-module mode to `vibeshine-drm-install` / `vibeshine-ds5-install` |
 | `rpm/patches/static-ids.py` | pins `vibepollo` (880), `vibepollo-uinput` (881), `vibeshine-vkms` (882) so image `/usr` ownership matches the host's persistent `/etc` |
 | `rpm/vibepollo-kmod.spec` | prebuilt, MOK-signed modules for one kernel |
-| `rpm/extra/` | firstboot unit, `vibepollo-bazzite-setup`, `ujust` recipe, systemd preset |
+| `rpm/extra/` | firstboot unit, `vibepollo-bazzite-setup`, `ujust` recipe, systemd preset, Gaming Mode host + identity sync |
+| `gamescope/` | HDR10 capture + PipeWire race fix for the base image's gamescope (Terra / OGC fork) |
+| `scripts/build-gamescope.sh` | rebuilds the base image's exact `terra-gamescope` SRPM with that patch |
 | `scripts/build-rpms.sh` | runs inside the rpmbuild stage |
 | `scripts/verify-image.sh` | in-image gates (ldd, module vermagic and signer, caps, no keys) |
 | `scripts/resolve-versions.sh` | what-to-build decision |
@@ -113,6 +115,31 @@ Open <https://localhost:47990>, create the Web UI login, and pair Moonlight.
 `vibepollo-firstboot.service` runs automatically after every image update. It
 re-creates the service accounts, reloads the uinput/uhid udev rules, opens the
 `vibepollo` firewalld service, and reports the module-trust status.
+
+### Gaming Mode (gamescope)
+
+The machine host (`vibepollo.service`) only binds to a Plasma desktop session,
+so it is off while Bazzite is in Gaming Mode. Opt in to a second host that runs
+inside the gamescope session, once, from Desktop Mode:
+
+```bash
+ujust vibepollo-setup gamemode        # undo: ujust vibepollo-setup gamemode-off
+```
+
+- `vibepollo-gamemode.service` (user unit) starts with `gamescope-session-plus`
+  and captures gamescope's own PipeWire stream.
+- Moonlight sees **one host** in both modes: `vibepollo-gamemode-sync.path`
+  mirrors the certificate, pairings, apps and covers from `/var/lib/vibepollo`
+  into `~/.config/vibepollo-gamemode`. Pair clients and edit apps in Desktop Mode.
+- **HDR:** the image ships the base image's own gamescope rebuilt with
+  [`gamescope/0001-vibeshine-hdr10-pipewire-capture-ogc.patch`](gamescope/) as
+  `/usr/libexec/vibepollo/gamescope`, selected through
+  `/etc/gamescope-session-plus/sessions.d/`. It adds Vibepollo's HDR10 (BT.2020/PQ)
+  stream capture and fixes an upstream PipeWire buffer race that crashes gamescope
+  when a capture client reconnects. Stock `/usr/bin/gamescope` remains the
+  fallback; `touch ~/.config/vibepollo-gamemode/stock-gamescope` selects it.
+- Limits: the stream is capped at gamescope's output mode (no virtual display in
+  Gaming Mode yet), and DualSense emulation is not available to the user host.
 
 ### NetBird
 

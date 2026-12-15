@@ -66,7 +66,9 @@ python3 -I "$OVERLAY_DIR/rpm/overlay-spec.py" \
 
 tar -C "$SRC" --exclude=.git -czf "$TOP/SOURCES/tarball.tar.gz" .
 for f in vibepollo-firstboot vibepollo-firstboot.service vibepollo-bazzite-setup \
-         60-custom.just 90-vibepollo.preset; do
+         60-custom.just 90-vibepollo.preset vibepollo-gamemode vibepollo-gamemode.service \
+         vibepollo-gamemode-sync vibepollo-gamemode-sync.service vibepollo-gamemode-sync.path \
+         vibepollo-gamescope-select; do
   install -m0644 "$OVERLAY_DIR/rpm/extra/$f" "$TOP/SOURCES/$f"
 done
 install -m0644 "$MOK_DER_FILE" "$TOP/SOURCES/vibepollo-mok.der"

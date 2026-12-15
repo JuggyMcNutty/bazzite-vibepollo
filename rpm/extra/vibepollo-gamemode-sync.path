@@ -1,0 +1,11 @@
+[Unit]
+Description=Watch the Vibepollo machine profile for pairing and app changes
+
+[Path]
+PathChanged=/var/lib/vibepollo/sunshine_state.json
+PathChanged=/var/lib/vibepollo/apps.json
+PathChanged=/var/lib/vibepollo/vibepollo.conf
+PathChanged=/var/lib/vibepollo/credentials/cacert.pem
+
+[Install]
+WantedBy=multi-user.target

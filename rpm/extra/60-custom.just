@@ -1,7 +1,7 @@
 # vim: set ft=make :
 # Shipped by the vibepollo RPM; imported by Bazzite's justfile (import? 60-custom.just).
 
-# Set up the Vibepollo game-stream host. Options: setup | status | enroll | enable | disable | portal
+# Set up the Vibepollo game-stream host. Options: setup | status | enroll | enable | disable | portal | gamemode | gamemode-off
 [group("gaming")]
 vibepollo-setup ACTION="setup" USER="":
     #!/usr/bin/bash

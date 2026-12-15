@@ -25,6 +25,14 @@ RUN --mount=type=secret,id=mok_key,required=true \
     OVERLAY_DIR=/ctx OUT_DIR=/out \
     bash /ctx/scripts/build-rpms.sh
 
+# ------------------------------------------------------------------ gamescope
+# The base image's own gamescope (Terra, OGC fork) rebuilt with Vibepollo's
+# HDR10 capture patch. Shipped beside stock as /usr/libexec/vibepollo/gamescope.
+FROM ${BASE_IMAGE} AS gamescope
+COPY gamescope /ctx/gamescope
+COPY scripts/build-gamescope.sh /ctx/scripts/build-gamescope.sh
+RUN OVERLAY_DIR=/ctx OUT_DIR=/out bash /ctx/scripts/build-gamescope.sh
+
 # ------------------------------------------------------------------ final
 FROM ${BASE_IMAGE}
 ARG VIBEPOLLO_VERSION
@@ -42,6 +50,7 @@ LABEL org.opencontainers.image.title="bazzite-vibepollo" \
       containers.bootc=1
 
 RUN --mount=type=bind,from=rpmbuild,source=/out,target=/tmp/rpms \
+    --mount=type=bind,from=gamescope,source=/out,target=/tmp/gamescope \
     --mount=type=bind,source=scripts/verify-image.sh,target=/tmp/verify-image.sh \
     --mount=type=bind,source=netbird,target=/tmp/netbird \
     set -euo pipefail && \
@@ -49,6 +58,9 @@ RUN --mount=type=bind,from=rpmbuild,source=/out,target=/tmp/rpms \
     kver=$(ls /usr/lib/modules) && depmod -a "$kver" && \
     systemctl enable vibepollo-firstboot.service && \
     install -Dm0644 /tmp/rpms/build-info.env /usr/share/vibepollo/build-info.env && \
+    install -Dm0755 /tmp/gamescope/vibepollo-gamescope /usr/libexec/vibepollo/gamescope && \
+    setcap cap_sys_nice=eip /usr/libexec/vibepollo/gamescope && \
+    cat /tmp/gamescope/gamescope-info.env >> /usr/share/vibepollo/build-info.env && \
     NETBIRD_VERSION="${NETBIRD_VERSION}" bash /tmp/netbird/install-netbird.sh && \
     bash /tmp/verify-image.sh && \
     dnf5 clean all && \

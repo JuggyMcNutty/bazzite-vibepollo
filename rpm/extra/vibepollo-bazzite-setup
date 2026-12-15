@@ -1,7 +1,7 @@
 #!/usr/bin/bash
 # Interactive Vibepollo setup for Bazzite (replaces upstream linux_install.sh).
 #
-#   vibepollo-bazzite-setup [setup|status|enroll|enable|disable|portal] [USER]
+#   vibepollo-bazzite-setup [setup|status|enroll|enable|disable|portal|gamemode|gamemode-off] [USER]
 #
 # Invoked by `ujust vibepollo-setup`. Re-running is safe.
 set -uo pipefail
@@ -88,9 +88,52 @@ do_status() {
     cert_enrolled && echo "mok:     enrolled" || echo "mok:     NOT enrolled (run: ujust vibepollo-setup enroll)"
   fi
   "$DRM_INSTALL" status 2>&1 | sed 's/^/drm:     /'
-  for u in vibepollo-firstboot vibepollo-session-controller vibepollo vibeshine-vkms; do
+  for u in vibepollo-firstboot vibepollo-session-controller vibepollo vibeshine-vkms vibepollo-gamemode-sync.path; do
     printf '%-32s %s / %s\n' "$u" "$(systemctl is-enabled "$u" 2>/dev/null)" "$(systemctl is-active "$u" 2>/dev/null)"
   done
+  if ((EUID != 0)); then
+    printf '%-32s %s / %s\n' "vibepollo-gamemode (user)" \
+      "$(systemctl --user is-enabled vibepollo-gamemode 2>/dev/null)" "$(systemctl --user is-active vibepollo-gamemode 2>/dev/null)"
+  fi
+  echo "gamescope: $(test -x /usr/libexec/vibepollo/gamescope && echo 'patched (HDR10 capture) available' || echo stock)"
+}
+
+# Gaming Mode: a user-session host inside gamescope sharing the machine
+# host's Moonlight identity (see vibepollo-gamemode-sync).
+user_systemctl() { # user_systemctl USER ARGS...
+  local u=$1 uid; shift; uid=$(id -u "$u")
+  [[ -S /run/user/$uid/bus ]] || return 0   # user not logged in; unit is enabled on disk
+  setpriv --reuid "$uid" --regid "$(id -g "$u")" --init-groups -- \
+    env "XDG_RUNTIME_DIR=/run/user/$uid" "DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/$uid/bus" \
+    systemctl --user "$@"
+}
+
+do_gamemode() {
+  local user=$1 home dir
+  [[ -x /usr/bin/gamescope-session-plus ]] || die "this image has no Gaming Mode (gamescope-session-plus)"
+  home=$(getent passwd "$user" | cut -d: -f6); dir=$home/.config/vibepollo-gamemode
+  [[ -f /var/lib/vibepollo/credentials/cacert.pem ]] ||
+    die "start Vibepollo in Desktop Mode once (it creates the identity to share), then re-run"
+  setpriv --reuid "$(id -u "$user")" --regid "$(id -g "$user")" --init-groups -- \
+    sh -c 'install -d -m0700 "$1" && touch "$1/enabled"' _ "$dir"
+  systemctl enable --now vibepollo-gamemode-sync.path
+  /usr/libexec/vibeshine/vibepollo-gamemode-sync "$user" || die "could not mirror the Moonlight identity"
+  user_systemctl "$user" daemon-reload || :
+  user_systemctl "$user" enable vibepollo-gamemode.service ||
+    die "could not enable vibepollo-gamemode.service for $user"
+  say "Gaming Mode streaming enabled for '$user'. It starts the next time Gaming Mode starts."
+  say "Pair Moonlight and edit apps in Desktop Mode; changes are mirrored automatically."
+  if [[ -x /usr/libexec/vibepollo/gamescope ]]; then
+    say "HDR: Gaming Mode uses the Vibepollo-patched gamescope (touch $dir/stock-gamescope to opt out)."
+  fi
+}
+
+undo_gamemode() {
+  local user=$1 home
+  home=$(getent passwd "$user" | cut -d: -f6)
+  user_systemctl "$user" disable --now vibepollo-gamemode.service || :
+  rm -f -- "$home/.config/vibepollo-gamemode/enabled"
+  say "Gaming Mode streaming disabled for '$user' (profile kept in ~/.config/vibepollo-gamemode)."
 }
 
 next_steps() {
@@ -121,6 +164,8 @@ case "$action" in
     do_enable "$(target_user "${2:-}")"; next_steps ;;
   disable)
     systemctl disable --now vibepollo-session-controller.service vibepollo.service ;;
+  gamemode) do_gamemode "$(target_user "${2:-}")" ;;
+  gamemode-off) undo_gamemode "$(target_user "${2:-}")" ;;
   setup)
     user=$(target_user "${2:-}")
     systemctl start vibepollo-firstboot.service || :
@@ -131,5 +176,5 @@ case "$action" in
     fi
     next_steps
     ;;
-  *) die "unknown action '$action' (setup|status|enroll|enable|disable|portal)" ;;
+  *) die "unknown action '$action' (setup|status|enroll|enable|disable|portal|gamemode|gamemode-off)" ;;
 esac

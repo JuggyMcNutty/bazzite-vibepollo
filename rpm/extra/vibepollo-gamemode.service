@@ -1,0 +1,26 @@
+[Unit]
+Description=Vibepollo game-stream host (Gaming Mode / gamescope)
+Documentation=https://github.com/Nonary/Vibepollo
+# Desktop Mode is served by the system vibepollo.service (its controller
+# stops it while gamescope runs). This unit lives and dies with the
+# gamescope session: gamescope-session-plus BindsTo graphical-session.target.
+PartOf=graphical-session.target
+After=gamescope-session-plus@ogui-steam.service gamescope-session-plus@steam.service
+After=pipewire.service wireplumber.service
+Wants=pipewire.service wireplumber.service
+ConditionPathExists=%h/.config/vibepollo-gamemode/enabled
+StartLimitIntervalSec=120
+StartLimitBurst=10
+
+[Service]
+Type=simple
+ExecStart=/usr/libexec/vibeshine/vibepollo-gamemode
+# The Desktop Mode host may still be releasing ports right after a switch.
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+KillMode=mixed
+UMask=0077
+
+[Install]
+WantedBy=gamescope-session-plus@ogui-steam.service gamescope-session-plus@steam.service

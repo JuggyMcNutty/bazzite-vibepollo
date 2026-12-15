@@ -75,6 +75,22 @@ if systemctl -q is-active firewalld.service; then
   fi
 fi
 
+# 3b. Gaming Mode: let gamescope-session-plus pick the patched compositor.
+#     It sources /etc/gamescope-session-plus/sessions.d/<client> after the
+#     vendor file; never replace a file the admin wrote.
+select=/usr/share/vibepollo-bazzite/gamescope-select
+if [[ -x /usr/libexec/vibepollo/gamescope && -f $select ]]; then
+  install -d -m0755 /etc/gamescope-session-plus/sessions.d
+  for client in /usr/share/gamescope-session-plus/sessions.d/*; do
+    link=/etc/gamescope-session-plus/sessions.d/${client##*/}
+    if [[ -L $link || ! -e $link ]]; then
+      ln -sfn "$select" "$link"
+    else
+      log "leaving custom $link alone (patched gamescope not selected for ${client##*/})"
+    fi
+  done
+fi
+
 # 4. Upstream DKMS leftovers must never run on an image-based system.
 systemctl disable vibeshine-drm-setup.service 2>/dev/null || :
 
