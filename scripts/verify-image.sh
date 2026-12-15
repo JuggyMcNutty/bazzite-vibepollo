@@ -39,6 +39,15 @@ rm -f "$gs_probe"
 [[ -x /usr/bin/gamescope ]] || fail "stock gamescope missing (fallback)"
 ok "patched gamescope $(sed -n 's/^GAMESCOPE_BASE=//p' /usr/share/vibepollo/build-info.env)"
 
+# 1c. The desktop tray (autostarted at login) needs PySide6 built for this
+#     image's Qt; a mismatch fails to load or to create the application.
+if [[ -e /usr/bin/vibepollo-tray ]]; then
+  out=$(QT_QPA_PLATFORM=offscreen python3 -I -c \
+    'from PySide6.QtWidgets import QApplication, QSystemTrayIcon; QApplication([])' 2>&1) ||
+    { echo "$out" >&2; fail "vibepollo-tray cannot load PySide6 QtWidgets"; }
+  ok "tray toolkit python3-pyside6 $(rpm -q --qf '%{VERSION}' python3-pyside6) on qt6-qtbase $(rpm -q --qf '%{VERSION}' qt6-qtbase)"
+fi
+
 # 2. Modules: right kernel, signed by our MOK, visible to modprobe.
 want=$(openssl x509 -inform DER -in /usr/share/vibepollo/mok/vibepollo-mok.der -noout -serial |
   sed 's/^serial=//; s/://g' | tr a-f A-F)

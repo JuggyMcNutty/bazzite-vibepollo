@@ -17,6 +17,7 @@ python3 -I rpm/overlay-spec.py \
   --version "$tag" --commit 0
 vd=$work/up/third-party/libvirtualdisplay-linux/linux/packaging
 python3 -I rpm/patches/static-ids.py "$work/up"
+python3 -I rpm/patches/source-fixes.py "$work/up"
 python3 -I rpm/patches/packaged-modules.py \
   "$vd/vibeshine-drm-install.in" \
   "$work/up/packaging/linux/vibeshine-ds5-install.in"

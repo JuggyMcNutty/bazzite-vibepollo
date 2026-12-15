@@ -171,6 +171,14 @@ def main():
     s.sub(r"^(Requires: python3 >= 3\.9)$",
           r"\1\nRequires: vibepollo-kmod = %{version}-%{release}\nRequires: mokutil\nRequires(pre): systemd",
           "python3 Requires")
+    # 3b. The desktop tray (vibepollo-tray, autostarted at login) is a PySide6
+    #     app that exits at once without it; upstream's spec leaves PySide6 to
+    #     the user (Arch hard-depends on it). Fedora builds python3-pyside6 for
+    #     one exact Qt release; the base image's dnf versionlock picks the build
+    #     that matches the image's Qt.
+    if re.search(r"^%\{_bindir\}/vibepollo-tray$", s.text, re.M) and \
+            not re.search(r"^Requires:.*pyside6", s.text, re.M | re.I):
+        s.sub(r"^(Requires: python3 >= 3\.9)$", r"\1\nRequires: python3-pyside6", "tray Requires")
 
     # 4. Extra sources (after Source0).
     s.sub(r"^(Source0: .*)$", lambda m: m.group(1) + "\n" + EXTRA_SOURCES.rstrip("\n"), "Source0")

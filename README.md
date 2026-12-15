@@ -50,6 +50,7 @@ digest triggers a rebuild on the next scheduled run.
 | `rpm/overlay-spec.py` | anchored transforms on upstream's Fedora spec (version, CUDA off, gcc, scriptlet guards for image builds, sysusers, extra files) |
 | `rpm/patches/packaged-modules.py` | adds a packaged-module mode to `vibeshine-drm-install` / `vibeshine-ds5-install` |
 | `rpm/patches/static-ids.py` | pins `vibepollo` (880), `vibepollo-uinput` (881), `vibeshine-vkms` (882) so image `/usr` ownership matches the host's persistent `/etc` |
+| `rpm/patches/source-fixes.py` | self-checking upstream source fixes (CUDA-off build, desktop tray on Fedora Atomic) |
 | `rpm/vibepollo-kmod.spec` | prebuilt, MOK-signed modules for one kernel |
 | `rpm/extra/` | firstboot unit, `vibepollo-bazzite-setup`, `ujust` recipe, systemd preset, Gaming Mode host + identity sync |
 | `gamescope/` | HDR10 capture + PipeWire race fix for the base image's gamescope (Terra / OGC fork) |
@@ -191,6 +192,13 @@ podman build \
   virtual-display HDR oversaturation in 2.18.x (KWin PQ without wide color gamut,
   upstream #707). To pin a build, run the workflow with `version=<tag>`; the next
   scheduled run moves back to the newest nightly.
+- **Desktop tray.** `vibepollo-tray` starts at Plasma login. Upstream's Fedora spec
+  doesn't declare its PySide6 dependency, so the overlay adds `python3-pyside6`. Bazzite's
+  versionlock makes dnf pick the build that matches the image's Qt (about 90 MiB with
+  the Qt modules it links). The tray also rejected Fedora Atomic's `/home → var/home`
+  symlink and showed a "Not a directory: 'home'" dialog at login;
+  `rpm/patches/source-fixes.py` fixes that. To turn the tray off, use System Settings →
+  Autostart.
 - **No NVIDIA CUDA / NVENC / TrueHDR.** The build targets AMD/Intel VAAPI.
 - **Toolchain:** Fedora 45 has no `gcc14`, so the system gcc is used and `-Werror` is
   turned off.
