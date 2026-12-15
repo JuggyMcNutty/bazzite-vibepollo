@@ -6,10 +6,18 @@ set -euo pipefail
 : "${MOK_DIR:?}" "${VERSION:?}" "${IMAGE_NAME:?}" "${BASE_IMAGE:?}"
 : "${BASE_DIGEST:?}"
 
+# Bazzite's image version is "<fedora release>.<date>"; the gamescope stage
+# builds on that Fedora release (and verifies it against the base).
+BASE_VERSION=${BASE_VERSION:-$(skopeo inspect --no-tags --format \
+  '{{index .Labels "org.opencontainers.image.version"}}' "docker://$BASE_IMAGE@$BASE_DIGEST")}
+FEDORA_RELEASE=${BASE_VERSION%%.*}
+[[ $FEDORA_RELEASE =~ ^[0-9]+$ ]] || { echo "cannot derive Fedora release from '$BASE_VERSION'" >&2; exit 1; }
+
 common=(
   --secret "id=mok_key,src=$MOK_DIR/mok.pem"
   --secret "id=mok_der,src=$MOK_DIR/mok.der"
   --build-arg "BASE_IMAGE=$BASE_IMAGE@$BASE_DIGEST"
+  --build-arg "FEDORA_RELEASE=$FEDORA_RELEASE"
   --build-arg "VIBEPOLLO_VERSION=$VERSION"
 )
 

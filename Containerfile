@@ -10,6 +10,8 @@
 #     --build-arg VIBEPOLLO_VERSION=2.18.9 -t bazzite-vibepollo .
 
 ARG BASE_IMAGE=ghcr.io/ublue-os/bazzite:stable
+# Must equal the base image's Fedora release (checked in the gamescope stage).
+ARG FEDORA_RELEASE=45
 
 # ------------------------------------------------------------------ rpmbuild
 FROM ${BASE_IMAGE} AS rpmbuild
@@ -28,10 +30,21 @@ RUN --mount=type=secret,id=mok_key,required=true \
 # ------------------------------------------------------------------ gamescope
 # The base image's own gamescope (Terra, OGC fork) rebuilt with Vibepollo's
 # HDR10 capture patch. Shipped beside stock as /usr/libexec/vibepollo/gamescope.
-FROM ${BASE_IMAGE} AS gamescope
+# Built on clean Fedora of the same release: Bazzite pins mesa and ships
+# Terra's Xwayland, so gamescope's BuildRequires don't resolve in the base.
+FROM ${BASE_IMAGE} AS gamescope-version
+RUN rpm -q --qf '%{EPOCH}:%{VERSION}-%{RELEASE}\n' terra-gamescope > /gamescope-evr && \
+    rpm -E %fedora > /fedora-release && cat /gamescope-evr /fedora-release
+
+FROM registry.fedoraproject.org/fedora:${FEDORA_RELEASE} AS gamescope
 COPY gamescope /ctx/gamescope
 COPY scripts/build-gamescope.sh /ctx/scripts/build-gamescope.sh
-RUN OVERLAY_DIR=/ctx OUT_DIR=/out bash /ctx/scripts/build-gamescope.sh
+RUN --mount=type=bind,from=gamescope-version,source=/,target=/base \
+    if [ "$(cat /base/fedora-release)" != "$(rpm -E %fedora)" ]; then \
+      echo "FEDORA_RELEASE does not match the base image ($(cat /base/fedora-release))" >&2; exit 1; \
+    fi && \
+    GAMESCOPE_EVR=$(cat /base/gamescope-evr) OVERLAY_DIR=/ctx OUT_DIR=/out \
+      bash /ctx/scripts/build-gamescope.sh
 
 # ------------------------------------------------------------------ final
 FROM ${BASE_IMAGE}
