@@ -12,7 +12,8 @@ stamp="$state/firstboot.done"
 info=/usr/share/vibepollo/build-info.env
 log() { echo "vibepollo-firstboot: $*"; }
 
-current=$(cat "$info" 2>/dev/null || echo unknown)
+# The id scheme is part of the key so hosts prepared by older images re-run.
+current="$(cat "$info" 2>/dev/null || echo unknown) static-ids=v1"
 if [[ -f $stamp && $(cat "$stamp") == "$current" ]]; then
   log "already prepared for this image"
   exit 0
@@ -21,8 +22,41 @@ install -d -m0755 "$state"
 
 # 1. Accounts. bootc keeps a machine-local /etc, so accounts created in the
 #    image build are not guaranteed to exist after the /etc merge.
+#    IDs are static (rpm/patches/static-ids.py). Older images used dynamic
+#    IDs, so a host /etc may hold the right names with the wrong numbers;
+#    /usr file ownership is numeric, so renumber them before sysusers runs.
+VP_ID=880 UINPUT_GID=881 VKMS_GID=882
+id_rc=0
+renumber() { # passwd|group name want
+  local db=$1 name=$2 want=$3 cur
+  cur=$(getent "$db" "$name" | cut -d: -f3)
+  [[ -z $cur || $cur == "$want" ]] && return 0
+  if getent "$db" "$want" >/dev/null; then
+    log "error: cannot move $db $name to $want: taken by $(getent "$db" "$want" | cut -d: -f1)"
+    id_rc=1; return 1
+  fi
+  if [[ $db == group ]]; then
+    groupmod -g "$want" "$name" || { id_rc=1; return 1; }
+    find /var/lib /run /dev -xdev -gid "$cur" -exec chgrp -h "$want" {} + 2>/dev/null
+  else
+    usermod -u "$want" "$name" || { id_rc=1; return 1; }
+    find /var/lib /run -xdev -uid "$cur" -exec chown -h "$want" {} + 2>/dev/null
+  fi
+  log "renumbered $db $name $cur -> $want"
+}
+systemctl stop vibepollo.service 2>/dev/null || :
+renumber group vibeshine-vkms "$VKMS_GID"
+renumber group vibepollo-uinput "$UINPUT_GID"
+renumber group vibepollo "$VP_ID"
+renumber passwd vibepollo "$VP_ID"
 systemd-sysusers /usr/lib/sysusers.d/vibepollo.conf \
   /usr/lib/sysusers.d/vibeshine-vkms.conf || log "warning: sysusers failed"
+for e in passwd:vibepollo:$VP_ID group:vibepollo:$VP_ID \
+         group:vibepollo-uinput:$UINPUT_GID group:vibeshine-vkms:$VKMS_GID; do
+  IFS=: read -r db name want <<<"$e"
+  [[ $(getent "$db" "$name" | cut -d: -f3) == "$want" ]] || {
+    log "error: $db $name is not $want; vibepollo will refuse to start"; id_rc=1; }
+done
 
 # 2. udev rules for uinput/uhid and the input group membership.
 udevadm control --reload-rules || :
@@ -51,5 +85,7 @@ else
   log "module signing key is NOT enrolled yet - run: ujust vibepollo-setup"
 fi
 
+# Retry on the next boot instead of stamping a host with wrong account IDs.
+((id_rc == 0)) || { log "account IDs not fixed; not marking done"; exit 1; }
 printf '%s\n' "$current" >"$stamp"
 log "done"

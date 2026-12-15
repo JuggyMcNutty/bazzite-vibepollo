@@ -47,6 +47,7 @@ digest triggers a rebuild on the next scheduled run.
 | `Containerfile` | multi-stage image build |
 | `rpm/overlay-spec.py` | anchored transforms on upstream's Fedora spec (version, CUDA off, gcc, scriptlet guards for image builds, sysusers, extra files) |
 | `rpm/patches/packaged-modules.py` | adds a packaged-module mode to `vibeshine-drm-install` / `vibeshine-ds5-install` |
+| `rpm/patches/static-ids.py` | pins `vibepollo` (880), `vibepollo-uinput` (881), `vibeshine-vkms` (882) so image `/usr` ownership matches the host's persistent `/etc` |
 | `rpm/vibepollo-kmod.spec` | prebuilt, MOK-signed modules for one kernel |
 | `rpm/extra/` | firstboot unit, `vibepollo-bazzite-setup`, `ujust` recipe, systemd preset |
 | `scripts/build-rpms.sh` | runs inside the rpmbuild stage |

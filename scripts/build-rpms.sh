@@ -57,6 +57,7 @@ python3 -I "$OVERLAY_DIR/rpm/patches/packaged-modules.py" \
   "$SRC/third-party/libvirtualdisplay-linux/linux/packaging/vibeshine-drm-install.in" \
   "$SRC/packaging/linux/vibeshine-ds5-install.in"
 python3 -I "$OVERLAY_DIR/rpm/patches/source-fixes.py" "$SRC"
+python3 -I "$OVERLAY_DIR/rpm/patches/static-ids.py" "$SRC"
 
 mkdir -p "$TOP"/{SOURCES,SPECS,BUILD,RPMS,SRPMS}
 python3 -I "$OVERLAY_DIR/rpm/overlay-spec.py" \

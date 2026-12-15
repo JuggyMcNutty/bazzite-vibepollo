@@ -43,6 +43,16 @@ caps_host=$(getcap /usr/libexec/vibeshine/vibepollo-host)
 [[ $caps_host == *cap_sys_admin,cap_sys_nice=p ]] || fail "host caps: $caps_host"
 [[ $(stat -c '%U:%G:%a' /usr/libexec/vibeshine/vibepollo-host) == root:vibepollo:750 ]] ||
   fail "vibepollo-host ownership $(stat -c '%U:%G:%a' /usr/libexec/vibeshine/vibepollo-host)"
+# Ownership in /usr is numeric; it must match the static IDs firstboot
+# enforces on the host (rpm/patches/static-ids.py).
+[[ $(stat -c '%u:%g' /usr/libexec/vibeshine/vibepollo-host) == 0:880 ]] ||
+  fail "vibepollo-host GID is not the static 880: $(stat -c '%u:%g' /usr/libexec/vibeshine/vibepollo-host)"
+for e in passwd:vibepollo:880 group:vibepollo:880 group:vibepollo-uinput:881 group:vibeshine-vkms:882; do
+  IFS=: read -r db name id <<<"$e"
+  [[ $(getent "$db" "$name" | cut -d: -f3) == "$id" ]] || fail "$db $name is not $id"
+  grep -q "^[ug] $name $id " /usr/lib/sysusers.d/vibepollo.conf /usr/lib/sysusers.d/vibeshine-vkms.conf ||
+    fail "sysusers entry for $name is not pinned to $id"
+done
 [[ -u /usr/lib64/libvibeshine-kwin-gpu.so ]] || fail "kwin bridge not setuid"
 [[ -z $(getcap /usr/bin/vibepollo 2>/dev/null) ]] || fail "public vibepollo binary has caps"
 ok "file capabilities and modes"

@@ -108,7 +108,7 @@ schedule (daily) / workflow_dispatch / push
 - [x] Write the firstboot unit, the setup helper and the ujust recipe.
 - [x] Write `scripts/gen-mok.sh` and `README.md`.
 - [x] Do a local dry run of the `Containerfile` with podman on the host (with the user's go-ahead) before relying on CI.
-- [ ] The user creates the GitHub repo, sets the secrets (`MOK_KEY`, `MOK_DER`, `COSIGN_PRIVATE_KEY`), and triggers `workflow_dispatch`.
+- [x] The user creates the GitHub repo, sets the secrets (`MOK_KEY`, `MOK_DER`, `COSIGN_PRIVATE_KEY`), and triggers `workflow_dispatch`.
 
 ## Verification
 - **CI gates (every build):** the spec patch applies; `rpmbuild` succeeds; `rpm -qp --filecaps` shows the caps on the broker and host; setuid is set on `libvibeshine-kwin-gpu.so`; there are no alpm/preflight files; in the final stage, every ELF under `/usr/bin/vibepollo*`, `/usr/libexec/vibeshine` and `/usr/lib64/libvibeshine*` passes `ldd` with no "not found"; `modinfo` on both `.ko` shows vermagic equal to the image kernel and the signer equal to the Vibepollo MOK; `bootc container lint` passes.

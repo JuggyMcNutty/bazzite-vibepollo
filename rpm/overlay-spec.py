@@ -108,10 +108,11 @@ SYSUSERS_PRE = r"""%pre
 # (vibepollo-host is root:vibepollo 0750 with file caps). In an image build
 # the accounts land in the image /etc; firstboot re-runs sysusers so a
 # long-lived /etc picks them up after bootc's /etc 3-way merge.
+# IDs are static (rpm/patches/static-ids.py) so image and host /etc agree.
 if command -v systemd-sysusers >/dev/null 2>&1; then
   systemd-sysusers --inline \
-    'u vibepollo - "Vibepollo machine host" /var/lib/vibepollo /usr/sbin/nologin' \
-    'g vibepollo-uinput - -' 'g vibeshine-vkms - -' || :
+    'u vibepollo 880 "Vibepollo machine host" /var/lib/vibepollo /usr/sbin/nologin' \
+    'g vibepollo-uinput 881 -' 'g vibeshine-vkms 882 -' || :
 fi
 """
 
