@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Decide what to build. Emits GitHub Actions outputs (or KEY=VALUE on stdout).
 #
-#   upstream_version   latest stable Vibepollo tag (or $VERSION_OVERRIDE)
+#   upstream_version   Vibepollo tag for $CHANNEL (default nightly; or $VERSION_OVERRIDE)
 #   matrix             JSON matrix of variants that need (re)building
 #   build              "true" if matrix is non-empty
 #
@@ -9,7 +9,8 @@
 # published image: upstream version, base image digest, this repo's commit.
 #
 # Env: IMAGE_REGISTRY (ghcr.io/<owner>), REPO_SHA, VERSION_OVERRIDE, FORCE,
-#      GITHUB_TOKEN (optional, raises API rate limit), VARIANTS (space list).
+#      CHANNEL (nightly|stable), GITHUB_TOKEN (optional, raises API rate
+#      limit), VARIANTS (space list).
 set -euo pipefail
 
 IMAGE_REGISTRY=${IMAGE_REGISTRY:?ghcr.io/<owner>}
@@ -29,11 +30,11 @@ api() {
   curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' "https://api.github.com/$1"
 }
 
-# --- upstream: newest non-prerelease, non-draft release.
+# --- upstream: newest release on the selected channel.
 if [[ -n "${VERSION_OVERRIDE:-}" ]]; then
   upstream=$VERSION_OVERRIDE
 else
-  upstream=$(api repos/Nonary/Vibepollo/releases/latest | jq -r .tag_name)
+  upstream=$(bash "$(dirname "$0")/ci/upstream-tag.sh" "${CHANNEL:-nightly}")
 fi
 [[ $upstream =~ ^v?[0-9]+\.[0-9]+\.[0-9]+([.-][0-9A-Za-z.]+)?$ ]] || {
   echo "unexpected upstream tag: '$upstream'" >&2; exit 1; }

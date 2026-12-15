@@ -15,14 +15,16 @@ image itself** and ships the result as a derived image. The images also include 
 | `ghcr.io/juggymcnutty/bazzite-vibepollo:stable` | `ghcr.io/ublue-os/bazzite:stable` |
 | `ghcr.io/juggymcnutty/bazzite-deck-vibepollo:stable` | `ghcr.io/ublue-os/bazzite-deck:stable` |
 
-Tags: `stable`, `stable-<vibepollo>`, `stable-<vibepollo>-<bazzite version>`.
+Tags: `stable`, `stable-<vibepollo>`, `stable-<vibepollo>-<bazzite version>`. `stable` here
+means the Bazzite base (`:stable`); Vibepollo itself follows the upstream **nightly** channel.
 
 ## How it works
 
 ```text
-daily cron / push / manual
-  └─ resolve   latest upstream *stable* release, latest NetBird release,
-  │            base image digests; skip unless one of those or this repo changed
+cron every 2h / push / manual
+  └─ resolve   newest upstream nightly (channel: nightly|stable), latest NetBird,
+  │            bazzite:stable + bazzite-deck:stable digests; skip unless one of
+  │            those or this repo changed (compared with our image's labels)
   └─ build     (matrix: bazzite, bazzite-deck)
        stage rpmbuild  FROM the base image
          upstream packaging/linux/copr/Sunshine.spec + rpm/overlay-spec.py
@@ -79,7 +81,8 @@ overlays apply to the latest upstream release.
    ```
    **Back up `~/.local/share/vibepollo-mok/`.** If you lose the MOK key, every machine
    has to enroll a new one.
-3. Actions → *build* → *Run workflow* (leave `version` blank for latest stable).
+3. Actions → *build* → *Run workflow* (leave `version` blank for the newest nightly;
+   pick `channel: stable` for upstream's latest stable release).
 4. After the first push, make the GHCR packages public:
    Packages → `bazzite-vibepollo` → Settings → Change visibility.
 
@@ -151,7 +154,7 @@ once with either:
   and log in.
 
 State lives in `/var/lib/netbird` and survives image updates. NetBird updates come
-with image rebuilds: the daily job rebuilds when a new NetBird release appears.
+with image rebuilds: the scheduled job rebuilds when a new NetBird release appears.
 `netbird-ui` doesn't start automatically; add it to Plasma's autostart if you want
 the tray icon at login.
 
@@ -183,8 +186,11 @@ podman build \
 
 ## Notes and limitations
 
-- **Stable channel only.** The workflow follows upstream `releases/latest`; nightly
-  2.24.x prereleases are skipped unless you pass `version=` manually.
+- **Nightly channel.** The workflow builds upstream's newest published release
+  (nightlies are GitHub prereleases, published ~07:50 UTC). Nightly fixes the Linux
+  virtual-display HDR oversaturation in 2.18.x (KWin PQ without wide color gamut,
+  upstream #707). To pin a build, run the workflow with `version=<tag>`; the next
+  scheduled run moves back to the newest nightly.
 - **No NVIDIA CUDA / NVENC / TrueHDR.** The build targets AMD/Intel VAAPI.
 - **Toolchain:** Fedora 45 has no `gcc14`, so the system gcc is used and `-Werror` is
   turned off.

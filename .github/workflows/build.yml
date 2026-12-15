@@ -3,17 +3,24 @@ name: build
 
 "on":
   schedule:
-    # Daily. Bazzite stable moves ~weekly, upstream ad hoc.
-    - cron: "0 6 * * *"
+    # Every 2h. resolve is cheap and only builds when the Bazzite base digest
+    # (stable / deck-stable), the Vibepollo nightly, NetBird or this repo
+    # changed. Nightlies publish ~07:50 UTC; Bazzite updates land ad hoc.
+    - cron: "17 */2 * * *"
   push:
     branches: [main]
     paths-ignore: ["**.md"]
   workflow_dispatch:
     inputs:
       version:
-        description: "Upstream Vibepollo tag (blank = latest stable)"
+        description: "Upstream Vibepollo tag (blank = newest on channel)"
         required: false
         default: ""
+      channel:
+        description: "Upstream channel when version is blank"
+        type: choice
+        options: [nightly, stable]
+        default: nightly
       force:
         description: "Rebuild even if nothing changed"
         type: boolean
@@ -35,7 +42,7 @@ jobs:
       matrix: ${{ steps.r.outputs.matrix }}
       build: ${{ steps.r.outputs.build }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Resolve upstream release and base images
@@ -44,6 +51,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           REPO_SHA: ${{ github.sha }}
           VERSION_OVERRIDE: ${{ inputs.version }}
+          CHANNEL: ${{ inputs.channel || 'nightly' }}
           FORCE: ${{ inputs.force || github.event_name == 'push' }}
           VARIANTS: bazzite bazzite-deck
           OWNER: ${{ github.repository_owner }}
@@ -73,7 +81,7 @@ jobs:
       REPO_SHA: ${{ github.sha }}
       SOURCE_URL: ${{ github.server_url }}/${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
 

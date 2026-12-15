@@ -1,11 +1,8 @@
 #!/usr/bin/env bash
-# Fast drift check: apply both overlays to the latest upstream stable
-# release without building anything.
+# Fast drift check: apply both overlays to the newest upstream release on
+# $CHANNEL (default nightly), or to an explicit tag, without building.
 set -euo pipefail
-api=https://api.github.com/repos/Nonary/Vibepollo/releases/latest
-auth=()
-[[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
-tag=${1:-$(curl -fsSL "${auth[@]}" "$api" | jq -r .tag_name)}
+tag=${1:-$(bash "$(dirname "$0")/upstream-tag.sh")}
 echo "upstream: $tag"
 
 work=$(mktemp -d)
