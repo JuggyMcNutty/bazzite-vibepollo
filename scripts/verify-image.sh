@@ -29,7 +29,13 @@ gs=/usr/libexec/vibepollo/gamescope
 if [[ $(ldd "$gs" 2>&1) == *"not found"* ]]; then fail "$gs has unresolved libraries"; fi
 grep -q vibeshine_capture_v1 "$gs" || fail "$gs lacks vibeshine_capture_v1"
 [[ $(getcap "$gs") == *cap_sys_nice=eip* ]] || fail "$gs lacks cap_sys_nice"
-"$gs" --help >/dev/null 2>&1 || fail "$gs --help failed"
+# A cap_sys_nice=eip file cannot exec inside a build container (the cap is
+# outside its bounding set; stock /usr/bin/gamescope fails the same way), so
+# run the smoke test on a capability-free copy.
+gs_probe=$(mktemp)
+cp "$gs" "$gs_probe" && chmod 0755 "$gs_probe"
+"$gs_probe" --help >/dev/null 2>&1 || { rm -f "$gs_probe"; fail "$gs --help failed"; }
+rm -f "$gs_probe"
 [[ -x /usr/bin/gamescope ]] || fail "stock gamescope missing (fallback)"
 ok "patched gamescope $(sed -n 's/^GAMESCOPE_BASE=//p' /usr/share/vibepollo/build-info.env)"
 
