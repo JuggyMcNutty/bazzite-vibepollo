@@ -153,9 +153,10 @@ def main():
     s.sub(r"^%global branch 0$", f"%global branch {a.branch}", "branch")
     s.sub(r"^%global commit 0$", f"%global commit {a.commit}", "commit")
 
-    # 2. No CUDA; F45 has no gcc14 → build with the system gcc.
+    # 2. No CUDA; F45 has no gcc14 → build with the system gcc. Declare it:
+    #    the base image need not ship g++ (Bazzite dropped it in 45.20261216).
     s.sub(r"^%global cuda_version .*$", "%global cuda_version %{nil}", "cuda_version", count=0)
-    s.sub(r"^BuildRequires: gcc1[0-9](-c\+\+)?\n", "", "gccNN BuildRequires", count=0)
+    s.sub(r"^BuildRequires: gcc1[0-9](-c\+\+)?$", r"BuildRequires: gcc\1", "gccNN BuildRequires", count=0)
     s.sub(r"^%global gcc_version .*$", "%global gcc_version %{nil}", "gcc_version", count=0)
     s.sub(r"^export CC=gcc-%\{gcc_version\}$", "export CC=gcc", "export CC")
     s.sub(r"^export CXX=g\+\+-%\{gcc_version\}$", "export CXX=g++", "export CXX")
