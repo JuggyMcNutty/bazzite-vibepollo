@@ -162,8 +162,11 @@ def main():
     s.sub(r"^export CXX=g\+\+-%\{gcc_version\}$", "export CXX=g++", "export CXX")
     s.sub(r'^  "-DBUILD_TESTS=ON"$', '  "-DBUILD_TESTS=OFF"', "BUILD_TESTS")
     # gcc 16 is newer than upstream CI; warnings must not fail release builds.
+    # The KWin bridge is built with native routing (rpm/patches/source-fixes.py
+    # adds the switch; scripts/build-rpms.sh checks KWin's declaration first).
     s.sub(r'^  "-DBUILD_WERROR=ON"$', '  "-DBUILD_WERROR=OFF"\n  "-DSUNSHINE_ENABLE_CUDA=OFF"\n'
-          '  "-DSUNSHINE_ENABLE_NV_TRUEHDR=OFF"\n  "-DCUDA_FAIL_ON_MISSING=OFF"', "BUILD_WERROR")
+          '  "-DSUNSHINE_ENABLE_NV_TRUEHDR=OFF"\n  "-DCUDA_FAIL_ON_MISSING=OFF"\n'
+          '  "-DVIBEPOLLO_IMAGE_KWIN_BRIDGE_VERIFIED=ON"', "BUILD_WERROR")
     # Make the CUDA branch unreachable regardless of arch detection.
     s.sub(r'^if \[ -n "%\{cuda_version\}" \] && ', 'if false && [ -n "%{cuda_version}" ] && ', "cuda if")
 

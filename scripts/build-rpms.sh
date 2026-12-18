@@ -121,6 +121,67 @@ join /var/tmp/image-pkgs.before /var/tmp/image-pkgs.after | awk '$2 != $3 {print
 
 RPMVER=$(rpmspec -q --srpm --qf '%{VERSION}' "$TOP/SPECS/vibepollo.spec")
 
+# ---------------------------------------------------------------- KWin ABI
+# With native routing (rpm/patches/source-fixes.py) the KWin bridge interposes
+# KWin::GpuManager::findCompatibleRenderDevice by its ELF name, which does not
+# encode the return type. Upstream only enables that hook where the package
+# checks KWin's declaration (Arch re-checks on every KWin update). An image
+# ships KWin and the bridge together, so check once here, against the headers
+# of the image's exact KWin and Qt builds, and record that KWin build:
+# verify-image.sh refuses to ship the hook next to any other. The headers are
+# unpacked aside so they cannot change what the main build's CMake finds.
+KWIN_BRIDGE_ABI=legacy
+if grep -q VIBEPOLLO_IMAGE_KWIN_BRIDGE_VERIFIED \
+     "$SRC/third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt"; then
+  log "KWin bridge ABI"
+  kwin_evr=$(rpm -q --qf '%{EVR}' kwin)
+  qt_evr=$(rpm -q --qf '%{EVR}' qt6-qtbase)
+  kwin_hook=_ZNK4KWin10GpuManager26findCompatibleRenderDeviceEP10_drmDevice
+  kwin_legacy_alloc=_ZN4KWin26GbmGraphicsBufferAllocatorC1EP10gbm_devicem
+  kwin_lib=$(find /usr/lib64 -maxdepth 1 -type f -name 'libkwin.so.*' | head -n1)
+  [[ -n $kwin_lib ]] || { echo "libkwin not found" >&2; exit 1; }
+  kwin_syms=$(readelf --dyn-syms --wide "$kwin_lib" | awk '
+    $4 == "FUNC" && ($5 == "GLOBAL" || $5 == "WEAK") && $7 != "UND" { sub(/@.*/, "", $8); print $8 }')
+  grep -qx "$kwin_hook" <<<"$kwin_syms" ||
+    { echo "kwin-$kwin_evr does not export GpuManager::findCompatibleRenderDevice; review the bridge" >&2; exit 1; }
+  if grep -qx "$kwin_legacy_alloc" <<<"$kwin_syms"; then
+    echo "kwin-$kwin_evr exposes both legacy and modern routing interfaces" >&2; exit 1
+  fi
+
+  abi=/var/tmp/kwin-abi
+  abi_header=$SRC/packaging/linux/Arch/kwin_bridge_abi.h
+  [[ -f $abi_header ]] || { echo "upstream no longer ships $abi_header" >&2; exit 1; }
+  rm -rf "$abi" && mkdir -p "$abi/rpms" "$abi/root"
+  abi_pkgs=("kwin-devel-$kwin_evr" "qt6-qtbase-devel-$qt_evr")
+  dnf5 -y -q download --arch=x86_64 --destdir="$abi/rpms" "${abi_pkgs[@]}" ||
+    { echo "cannot fetch ${abi_pkgs[*]} (the image's exact builds); the KWin bridge ABI cannot be checked" >&2; exit 1; }
+  mapfile -t abi_rpms < <(find "$abi/rpms" -name '*.rpm' | sort)
+  [[ ${#abi_rpms[@]} -eq ${#abi_pkgs[@]} ]] || { echo "unexpected downloads: ${abi_rpms[*]}" >&2; exit 1; }
+  for r in "${abi_rpms[@]}"; do
+    # dnf5 download does not verify signatures; do it explicitly.
+    sig=$(rpmkeys --checksig "$r" 2>&1) || :
+    [[ $sig == *': digests signatures OK' ]] || { echo "$sig" >&2; echo "signature check failed: $r" >&2; exit 1; }
+    nevr=$(rpm -qp --qf '%{NAME}-%{EVR}' "$r")
+    [[ " ${abi_pkgs[*]} " == *" $nevr "* ]] || { echo "unexpected package $nevr" >&2; exit 1; }
+    (cd "$abi/root" && rpm2cpio "$r" | cpio -idm --quiet './usr/include/*')
+  done
+  read -ra abi_cflags <<<"$(pkg-config --cflags libdrm gbm)"
+  qt_inc=$abi/root/usr/include/qt6
+  kwin_declares() { # kwin_declares HEADER: KWin's declarations satisfy HEADER's static_asserts
+    g++ -std=c++20 "${abi_cflags[@]}" -I"$qt_inc" -I"$qt_inc/QtCore" -I"$qt_inc/QtGui" \
+      -I"$abi/root/usr/include/kwin" -fno-access-control -fsyntax-only -x c++ -include "$1" /dev/null
+  }
+  kwin_declares "$abi_header" ||
+    { echo "kwin-$kwin_evr declares findCompatibleRenderDevice differently; the bridge must not hook it" >&2; exit 1; }
+  # The check has to be able to fail: same assertion, different return type.
+  sed 's/KWin::RenderDevice \*(KWin::GpuManager::\*)/void *(KWin::GpuManager::*)/' "$abi_header" > "$abi/negative.h"
+  if cmp -s "$abi_header" "$abi/negative.h" || kwin_declares "$abi/negative.h" 2>/dev/null; then
+    echo "KWin ABI check cannot fail (upstream changed $abi_header?); review it" >&2; exit 1
+  fi
+  KWIN_BRIDGE_ABI=kwin-$kwin_evr
+  echo "findCompatibleRenderDevice declaration checked against kwin-devel-$kwin_evr, qt6-qtbase-devel-$qt_evr"
+fi
+
 # ---------------------------------------------------------------- build
 log "rpmbuild vibepollo $RPMVER"
 rpmbuild --define "_topdir $TOP" -bb "$TOP/SPECS/vibepollo.spec"
@@ -133,8 +194,8 @@ rpmbuild --define "_topdir $TOP" \
 
 mkdir -p "$OUT_DIR"
 find "$TOP/RPMS" -name '*.rpm' ! -name '*-debug*' -exec cp -t "$OUT_DIR" {} +
-printf 'VIBEPOLLO_VERSION=%s\nVIBEPOLLO_COMMIT=%s\nKERNEL=%s\nRPM_VERSION=%s\n' \
-  "$VIBEPOLLO_VERSION" "$COMMIT" "$KVER" "$RPMVER" > "$OUT_DIR/build-info.env"
+printf 'VIBEPOLLO_VERSION=%s\nVIBEPOLLO_COMMIT=%s\nKERNEL=%s\nRPM_VERSION=%s\nKWIN_BRIDGE_ABI=%s\n' \
+  "$VIBEPOLLO_VERSION" "$COMMIT" "$KVER" "$RPMVER" "$KWIN_BRIDGE_ABI" > "$OUT_DIR/build-info.env"
 
 # ---------------------------------------------------------------- gates
 log "package gates"

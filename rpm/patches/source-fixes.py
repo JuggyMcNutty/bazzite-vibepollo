@@ -78,12 +78,56 @@ def fix_tray_config_root(root: Path):
     die("tray_config_root: unexpected layout; review packaging/linux/vibepollo-tray.py")
 
 
+# CMake switch the spec turns on (rpm/overlay-spec.py). scripts/build-rpms.sh
+# looks for it in the patched file to know the KWin ABI check is required.
+KWIN_BRIDGE_OPTION = "VIBEPOLLO_IMAGE_KWIN_BRIDGE_VERIFIED"
+
+
+def fix_kwin_bridge_native(root: Path):
+    """libvirtualdisplay: build the KWin GPU bridge with native routing.
+    KWin 6.8 chooses an output's render device in
+    GpuManager::findCompatibleRenderDevice(), and the bridge only hooks that
+    when built with VIBESHINE_KWIN_NATIVE_ALLOCATOR. Without the hook the
+    virtual display has no render device: KWin scans it out of 8-bit dumb
+    buffers, and Vibepollo 2.24.12+ refuses HDR on a scanout that is not
+    high precision, so every HDR launch on the virtual display fails.
+    Upstream enables the hook only for Arch, where a pacman hook re-checks
+    KWin's declaration on every KWin update. Here the image build is that
+    transaction: scripts/build-rpms.sh checks the declaration in the image's
+    exact KWin and scripts/verify-image.sh checks the pair that ships. Add a
+    switch for that case next to the Arch one."""
+    f = root / "third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt"
+    text = f.read_text()
+    if KWIN_BRIDGE_OPTION in text:
+        print("kwin_bridge_native: switch already present; nothing to do")
+        return
+    if "VIBESHINE_KWIN_VERIFIED_RENDER_HOOK" not in text:
+        # Releases before the verified hook (2.18.x) ship an older bridge that
+        # was never run natively here; they keep upstream's legacy routing.
+        # If upstream ever compiles the hook in unconditionally,
+        # verify-image.sh rejects the unchecked library.
+        print("kwin_bridge_native: no verified render hook in this release; keeping legacy routing")
+        return
+    pattern = re.compile(
+        r"^( *if\(VIBESHINE_ARCH_KWIN_BRIDGE_REFRESH)((?: OR CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)?\)\n"
+        r" *target_compile_definitions\(vibeshine_kwin_gpu PRIVATE "
+        r"VIBESHINE_KWIN_(?:NATIVE_ALLOCATOR|VERIFIED_RENDER_HOOK)=1\)\n)", re.M)
+    new, n = pattern.subn(rf"\1 OR {KWIN_BRIDGE_OPTION}\2", text)
+    if n != 2 or new.count("VIBESHINE_KWIN_NATIVE_ALLOCATOR=1") != 1 or \
+            new.count("VIBESHINE_KWIN_VERIFIED_RENDER_HOOK=1") != 1:
+        die("kwin_bridge_native: unexpected layout; review "
+            "third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt")
+    f.write_text(new)
+    print("kwin_bridge_native: native routing switch added")
+
+
 def main():
     if len(sys.argv) != 2:
         die("usage: source-fixes.py <source root>")
     root = Path(sys.argv[1])
     fix_rtx_hdr_metadata(root)
     fix_tray_config_root(root)
+    fix_kwin_bridge_native(root)
 
 
 if __name__ == "__main__":

@@ -37,10 +37,12 @@ cron every 2h / push / manual
        push to GHCR, cosign sign, attach RPMs to a GitHub release
 ```
 
-The kernel modules (`vibeshine_drm` virtual display, `vibeshine_ds5` DualSense) and
-the KWin GPU bridge are compiled against **the exact kernel and KWin in the image
-they ship in**, so a Bazzite update can never leave them mismatched. A new base
-digest triggers a rebuild on the next scheduled run.
+The kernel modules (`vibeshine_drm` virtual display, `vibeshine_ds5` DualSense) are
+compiled against **the exact kernel in the image they ship in**, and the KWin GPU
+bridge is checked against **the exact KWin**: it hooks one KWin function by symbol
+name, so the build compares that function's declaration with the image's KWin
+headers and `verify-image.sh` refuses any other pairing. A Bazzite update can never
+leave them mismatched. A new base digest triggers a rebuild on the next scheduled run.
 
 ### Repository layout
 
@@ -50,13 +52,13 @@ digest triggers a rebuild on the next scheduled run.
 | `rpm/overlay-spec.py` | anchored transforms on upstream's Fedora spec (version, CUDA off, gcc, scriptlet guards for image builds, sysusers, extra files) |
 | `rpm/patches/packaged-modules.py` | adds a packaged-module mode to `vibeshine-drm-install` / `vibeshine-ds5-install` |
 | `rpm/patches/static-ids.py` | pins `vibepollo` (880), `vibepollo-uinput` (881), `vibeshine-vkms` (882) so image `/usr` ownership matches the host's persistent `/etc` |
-| `rpm/patches/source-fixes.py` | self-checking upstream source fixes (CUDA-off build, desktop tray on Fedora Atomic) |
+| `rpm/patches/source-fixes.py` | self-checking upstream source fixes (CUDA-off build, desktop tray on Fedora Atomic, native routing in the KWin GPU bridge) |
 | `rpm/vibepollo-kmod.spec` | prebuilt, MOK-signed modules for one kernel |
 | `rpm/extra/` | firstboot unit, `vibepollo-bazzite-setup`, `ujust` recipe, systemd preset, Gaming Mode host + identity sync |
 | `gamescope/` | HDR10 capture + PipeWire race fix for the base image's gamescope (Terra / OGC fork) |
 | `scripts/build-gamescope.sh` | rebuilds the base image's exact `terra-gamescope` SRPM with that patch |
-| `scripts/build-rpms.sh` | runs inside the rpmbuild stage |
-| `scripts/verify-image.sh` | in-image gates (ldd, module vermagic and signer, caps, no keys) |
+| `scripts/build-rpms.sh` | runs inside the rpmbuild stage; checks the KWin bridge's hook against the image's KWin headers |
+| `scripts/verify-image.sh` | in-image gates (ldd, module vermagic and signer, caps, KWin bridge routing, no keys) |
 | `scripts/resolve-versions.sh` | what-to-build decision |
 | `scripts/gen-mok.sh` | one-time key generation |
 | `netbird/` | NetBird repo file, vendor systemd unit, install script |
@@ -192,6 +194,12 @@ podman build \
   virtual-display HDR oversaturation in 2.18.x (KWin PQ without wide color gamut,
   upstream #707). To pin a build, run the workflow with `version=<tag>`; the next
   scheduled run moves back to the newest nightly.
+- **HDR on the virtual display (Desktop Mode).** Upstream builds the KWin GPU bridge
+  with native routing only in its Arch package. Without it KWin scans a virtual
+  display out of 8-bit buffers, and Vibepollo 2.24.12+ then refuses every HDR launch
+  on it ("Failed to activate the Linux private streaming display"). The overlay turns
+  native routing on for releases that have the checked hook; older ones (2.18.x) keep
+  upstream's legacy routing.
 - **Desktop tray.** `vibepollo-tray` starts at Plasma login. Upstream's Fedora spec
   doesn't declare its PySide6 dependency, so the overlay adds `python3-pyside6`. Bazzite's
   versionlock makes dnf pick the build that matches the image's Qt (about 90 MiB with

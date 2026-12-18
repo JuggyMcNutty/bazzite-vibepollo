@@ -82,6 +82,40 @@ done
 [[ -z $(getcap /usr/bin/vibepollo 2>/dev/null) ]] || fail "public vibepollo binary has caps"
 ok "file capabilities and modes"
 
+# 3b. KWin GPU bridge routing. With the render-device hook compiled in, KWin
+#     scans the virtual display out of GPU buffers (10-bit, so HDR works);
+#     without it KWin uses 8-bit dumb buffers there and Vibepollo 2.24.12+
+#     refuses every HDR launch on the virtual display. The hook is interposed
+#     by ELF name, which does not encode the return type, so it may only ship
+#     next to the exact KWin whose declaration build-rpms.sh checked.
+bridge=/usr/lib64/libvibeshine-kwin-gpu.so
+kwin_hook=_ZNK4KWin10GpuManager26findCompatibleRenderDeviceEP10_drmDevice
+kwin_legacy_alloc=_ZN4KWin26GbmGraphicsBufferAllocatorC1EP10gbm_devicem
+exports_func() { # exports_func FILE SYMBOL
+  readelf --dyn-syms --wide "$1" | awk -v s="$2" '
+    $4 == "FUNC" && ($5 == "GLOBAL" || $5 == "WEAK") && $7 != "UND" { sub(/@.*/, "", $8); if ($8 == s) found = 1 }
+    END { exit !found }'
+}
+command -v readelf >/dev/null || fail "readelf missing (needed to check the kwin bridge)"
+kwin_abi=$(sed -n 's/^KWIN_BRIDGE_ABI=//p' /usr/share/vibepollo/build-info.env)
+kwin_pkg=kwin-$(rpm -q --qf '%{EVR}' kwin) || fail "kwin is not installed"
+if exports_func "$bridge" "$kwin_hook"; then
+  [[ $kwin_abi == "$kwin_pkg" ]] ||
+    fail "kwin bridge hooks the render-device lookup, but its ABI was checked against '${kwin_abi:-nothing}' and the image ships $kwin_pkg"
+  kwin_lib=$(find /usr/lib64 -maxdepth 1 -type f -name 'libkwin.so.*' | head -n1)
+  [[ -n $kwin_lib ]] || fail "libkwin not found"
+  exports_func "$kwin_lib" "$kwin_hook" ||
+    fail "$kwin_lib does not export GpuManager::findCompatibleRenderDevice"
+  if exports_func "$kwin_lib" "$kwin_legacy_alloc"; then
+    fail "$kwin_lib exposes both legacy and modern routing interfaces"
+  fi
+  ok "kwin bridge: native routing, ABI checked against $kwin_pkg"
+else
+  [[ $kwin_abi == legacy ]] ||
+    fail "kwin bridge lacks the render-device hook (HDR on the virtual display would fail); build recorded '${kwin_abi:-nothing}'"
+  ok "kwin bridge: legacy routing (this release has no verified render hook)"
+fi
+
 # 4. Packaged-module mode is wired in.
 grep -q 'vibepollo-bazzite: packaged-module mode' /usr/libexec/vibeshine/vibeshine-drm-install ||
   fail "drm installer missing packaged-module mode"
