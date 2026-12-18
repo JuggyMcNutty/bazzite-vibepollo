@@ -47,10 +47,10 @@ index 0000000..c211005
 +  </interface>
 +</protocol>
 diff --git a/src/color_helpers.cpp b/src/color_helpers.cpp
-index f59c219..10415b7 100644
+index 037dbc6..f3df5f4 100644
 --- a/src/color_helpers.cpp
 +++ b/src/color_helpers.cpp
-@@ -681,7 +681,14 @@ inline T applyShaper( const T & input, EOTF source, EOTF dest, const tonemapping
+@@ -686,7 +686,14 @@ inline T applyShaper( const T & input, EOTF source, EOTF dest, const tonemapping
      T flLinear = flGain * calcEOTFToLinear( input, source, tonemapping );
      flLinear = tonemapping.apply( flLinear );
  
@@ -67,7 +67,7 @@ index f59c219..10415b7 100644
  
  bool g_bHuePreservationWhenClipping = false;
 diff --git a/src/color_helpers.h b/src/color_helpers.h
-index e3c421f..1600923 100644
+index a60ef54..d1bc0da 100644
 --- a/src/color_helpers.h
 +++ b/src/color_helpers.h
 @@ -283,6 +283,7 @@ enum ETonemapOperator
@@ -184,10 +184,10 @@ index 76b3ea8..7b06887 100644
  
  void push_pipewire_buffer(struct pipewire_buffer *buffer)
 diff --git a/src/steamcompmgr.cpp b/src/steamcompmgr.cpp
-index 0c2a768..cda7ec5 100644
+index 95694f2..74cd95e 100644
 --- a/src/steamcompmgr.cpp
 +++ b/src/steamcompmgr.cpp
-@@ -157,6 +157,7 @@ gamescope_color_mgmt_luts g_ColorMgmtLuts[ EOTF_Count ];
+@@ -160,6 +160,7 @@ gamescope_color_mgmt_luts g_ColorMgmtLuts[ EOTF_Count ];
  
  gamescope_color_mgmt_luts g_ScreenshotColorMgmtLuts[ EOTF_Count ];
  gamescope_color_mgmt_luts g_ScreenshotColorMgmtLutsHDR[ EOTF_Count ];
@@ -195,7 +195,7 @@ index 0c2a768..cda7ec5 100644
  
  static lut1d_t g_tmpLut1d;
  static lut3d_t g_tmpLut3d;
-@@ -332,7 +333,7 @@ static const gamescope_color_mgmt_t k_ScreenshotColorMgmtHDR =
+@@ -335,7 +336,7 @@ static const gamescope_color_mgmt_t k_ScreenshotColorMgmtHDR =
  // sudo cpupower frequency-set --governor performance
  
  static void
@@ -204,7 +204,7 @@ index 0c2a768..cda7ec5 100644
  {
  	const displaycolorimetry_t& displayColorimetry = newColorMgmt.displayColorimetry;
  	const displaycolorimetry_t& outputEncodingColorimetry = newColorMgmt.outputEncodingColorimetry;
-@@ -346,7 +347,7 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
+@@ -349,7 +350,7 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
  			outColorMgmtLuts[nInputEOTF].vk_lut3d = vulkan_create_3d_lut(s_nLutEdgeSize3d, s_nLutEdgeSize3d, s_nLutEdgeSize3d);
  
  		// FIXME: an override bypasses the backlight gain below, like night mode and looks.
@@ -213,7 +213,7 @@ index 0c2a768..cda7ec5 100644
  		{
  			memcpy(g_ColorMgmtLuts[nInputEOTF].lut1d, g_ColorMgmtLutsOverride[nInputEOTF].lut1d, sizeof(g_ColorMgmtLutsOverride[nInputEOTF].lut1d));
  			memcpy(g_ColorMgmtLuts[nInputEOTF].lut3d, g_ColorMgmtLutsOverride[nInputEOTF].lut3d, sizeof(g_ColorMgmtLutsOverride[nInputEOTF].lut3d));
-@@ -362,7 +363,7 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
+@@ -367,7 +368,7 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
  			EOTF inputEOTF = static_cast<EOTF>( nInputEOTF );
  			float flGain = 1.f;
  			std::shared_ptr<lut3d_t> pSharedLook = g_ColorMgmtLooks[ nInputEOTF ];
@@ -222,7 +222,7 @@ index 0c2a768..cda7ec5 100644
  
  			if ( inputEOTF == EOTF_Gamma22 )
  			{
-@@ -377,6 +378,7 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
+@@ -382,6 +383,7 @@ create_color_mgmt_luts(const gamescope_color_mgmt_t& newColorMgmt, gamescope_col
  				{
  					// G22 -> PQ. SDR content going on an HDR output
  					tonemapping.g22_luminance = newColorMgmt.flSDROnHDRBrightness;
@@ -230,7 +230,7 @@ index 0c2a768..cda7ec5 100644
  					// xwm_log.infof("G22 -> PQ");
  				}
  
-@@ -668,6 +670,9 @@ update_screenshot_color_mgmt()
+@@ -680,6 +682,9 @@ update_screenshot_color_mgmt()
  {
  	create_color_mgmt_luts(k_ScreenshotColorMgmt, g_ScreenshotColorMgmtLuts);
  	create_color_mgmt_luts(k_ScreenshotColorMgmtHDR, g_ScreenshotColorMgmtLutsHDR);
@@ -240,7 +240,7 @@ index 0c2a768..cda7ec5 100644
  }
  
  bool set_color_sdr_gamut_wideness( float flVal )
-@@ -2880,9 +2885,10 @@ static void paint_pipewire()
+@@ -3099,9 +3104,10 @@ static void paint_pipewire()
  	if ( !s_pPipewireBuffer || !s_pPipewireBuffer->texture )
  		return;
  
@@ -252,7 +252,7 @@ index 0c2a768..cda7ec5 100644
  	frameInfo.allowVRR             = false;
  	frameInfo.bFadingOut           = false;
  
-@@ -2898,8 +2904,9 @@ static void paint_pipewire()
+@@ -3117,8 +3123,9 @@ static void paint_pipewire()
  	// Apply screenshot-style color management.
  	for ( uint32_t nInputEOTF = 0; nInputEOTF < EOTF_Count; nInputEOTF++ )
  	{
@@ -264,51 +264,54 @@ index 0c2a768..cda7ec5 100644
  	}
  
  	const uint64_t ulFocusAppId = s_pPipewireBuffer->gamescope_info.focus_appid;
-@@ -2942,14 +2949,11 @@ static void paint_pipewire()
- 	if ( !bAppIdMatches )
- 		return;
+@@ -3188,14 +3195,10 @@ static void paint_pipewire()
+ 	const uint64_t ulOverlayCommitId = window_last_done_commit_id( pOverlay );
+ 	const uint32_t uOverlayOpacity = ulOverlayCommitId ? pOverlay->opacity : 0;
  
 -	// If the commits are the same as they were last time, don't repaint and don't push a new buffer on the stream.
 -	static uint64_t s_ulLastFocusCommitId = 0;
 -	static uint64_t s_ulLastOverrideCommitId = 0;
 -	static uint64_t s_ulLastUnderlayCommitId = 0;
 -	static uint64_t s_ulLastDecorationCommitId = 0;
--
--	uint64_t ulFocusCommitId = window_last_done_commit_id( pFocus->focusWindow );
--	uint64_t ulOverrideCommitId = window_last_done_commit_id( pFocus->overrideWindow );
+-	static uint64_t s_ulLastExternalOverlayState = 0;
+-	static uint64_t s_ulLastOverlayCommitId = 0;
+-	static uint32_t s_uLastOverlayOpacity = 0;
 +	// Capture includes Steam's overlay, which can animate while the game is
 +	// idle. Track every layer we actually paint, including visibility changes.
 +	// Keep the last successfully delivered state so failed renders are retried.
-+	static std::optional<std::array<uint64_t, 14>> s_LastPipewireState;
-+	auto *pOverlay = !ulFocusAppId ? pFocus->overlayWindow : nullptr;
- 	// Combine the underlay and decoration commits so damage to any of them, or a change
- 	// in the set itself, pushes a new frame.
- 	uint64_t ulUnderlayCommitId = 0;
-@@ -2960,19 +2964,20 @@ static void paint_pipewire()
++	static std::optional<std::array<uint64_t, 15>> s_LastPipewireState;
+ 
+ 	uint64_t ulFocusCommitId = window_last_done_commit_id( pFocus->focusWindow );
+ 	uint64_t ulOverrideCommitId = window_last_done_commit_id( pFocus->overrideWindow );
+@@ -3209,25 +3212,18 @@ static void paint_pipewire()
  	for ( steamcompmgr_win_t *decoration : pFocus->decorationWindows )
  		ulDecorationCommitId = ulDecorationCommitId * 31 + window_last_done_commit_id( decoration );
  
 -	if ( ulFocusCommitId == s_ulLastFocusCommitId &&
 -	     ulOverrideCommitId == s_ulLastOverrideCommitId &&
 -	     ulUnderlayCommitId == s_ulLastUnderlayCommitId &&
--	     ulDecorationCommitId == s_ulLastDecorationCommitId )
+-	     ulDecorationCommitId == s_ulLastDecorationCommitId &&
+-	     ulExternalOverlayState == s_ulLastExternalOverlayState &&
+-	     ulOverlayCommitId == s_ulLastOverlayCommitId &&
+-	     uOverlayOpacity == s_uLastOverlayOpacity )
 -		return;
 -
 -	s_ulLastFocusCommitId = ulFocusCommitId;
 -	s_ulLastOverrideCommitId = ulOverrideCommitId;
 -	s_ulLastUnderlayCommitId = ulUnderlayCommitId;
 -	s_ulLastDecorationCommitId = ulDecorationCommitId;
+-	s_ulLastExternalOverlayState = ulExternalOverlayState;
+-	s_ulLastOverlayCommitId = ulOverlayCommitId;
+-	s_uLastOverlayOpacity = uOverlayOpacity;
 -
  	uint32_t uWidth = s_pPipewireBuffer->texture->width();
  	uint32_t uHeight = s_pPipewireBuffer->texture->height();
-+	const std::array<uint64_t, 14> pipewireState = {
-+		uintptr_t( pFocus->focusWindow ), window_last_done_commit_id( pFocus->focusWindow ),
-+		pFocus->focusWindow->opacity,
-+		uintptr_t( pFocus->overrideWindow ), window_last_done_commit_id( pFocus->overrideWindow ),
++	const std::array<uint64_t, 15> pipewireState = {
++		uintptr_t( pFocus->focusWindow ), ulFocusCommitId, pFocus->focusWindow->opacity,
++		uintptr_t( pFocus->overrideWindow ), ulOverrideCommitId,
 +		pFocus->overrideWindow ? pFocus->overrideWindow->opacity : 0,
-+		uintptr_t( pOverlay ), window_last_done_commit_id( pOverlay ),
-+		pOverlay ? pOverlay->opacity : 0,
-+		ulUnderlayCommitId, ulDecorationCommitId,
++		uintptr_t( pOverlay ), ulOverlayCommitId, uOverlayOpacity,
++		ulExternalOverlayState, ulUnderlayCommitId, ulDecorationCommitId,
 +		uWidth, uHeight, uint64_t( s_pPipewireBuffer->video_info.format ),
 +	};
 +	if ( s_LastPipewireState && *s_LastPipewireState == pipewireState )
@@ -316,7 +319,7 @@ index 0c2a768..cda7ec5 100644
  
  	const uint32_t uCompositeDebugBackup = g_uCompositeDebug;
  	const uint32_t uBackupWidth = currentOutputWidth;
-@@ -3034,6 +3039,7 @@ static void paint_pipewire()
+@@ -3328,6 +3324,7 @@ static void paint_pipewire()
  	{
  		vulkan_wait( *oPipewireSequence, true );
  
@@ -324,7 +327,7 @@ index 0c2a768..cda7ec5 100644
  		push_pipewire_buffer( s_pPipewireBuffer );
  		s_pPipewireBuffer = nullptr;
  	}
-@@ -7803,6 +7809,7 @@ steamcompmgr_exit(void)
+@@ -8428,6 +8425,7 @@ steamcompmgr_exit(void)
  	for ( auto &lut : g_ColorMgmtLutsOverride ) lut.shutdown();
  	for ( auto &lut : g_ScreenshotColorMgmtLuts ) lut.shutdown();
  	for ( auto &lut : g_ScreenshotColorMgmtLutsHDR ) lut.shutdown();
@@ -333,10 +336,10 @@ index 0c2a768..cda7ec5 100644
  	if ( statsThreadRun == true )
  	{
 diff --git a/src/wlserver.cpp b/src/wlserver.cpp
-index fa4f319..5cfe7de 100644
+index 21ecde7..fe2522b 100644
 --- a/src/wlserver.cpp
 +++ b/src/wlserver.cpp
-@@ -50,6 +50,7 @@
+@@ -52,6 +52,7 @@
  #include "wlr_end.hpp"
  
  #include "gamescope-xwayland-protocol.h"
@@ -344,7 +347,7 @@ index fa4f319..5cfe7de 100644
  #include "gamescope-pipewire-protocol.h"
  #include "gamescope-control-protocol.h"
  #include "gamescope-private-protocol.h"
-@@ -1354,10 +1355,23 @@ static void gamescope_pipewire_bind( struct wl_client *client, void *data, uint3
+@@ -1496,10 +1497,23 @@ static void gamescope_pipewire_bind( struct wl_client *client, void *data, uint3
  	gamescope_pipewire_send_stream_node( resource, get_pipewire_stream_node_id() );
  }
  
