@@ -41,8 +41,9 @@ The kernel modules (`vibeshine_drm` virtual display, `vibeshine_ds5` DualSense) 
 compiled against **the exact kernel in the image they ship in**, and the KWin GPU
 bridge is checked against **the exact KWin**: it hooks one KWin function by symbol
 name, so the build compares that function's declaration with the image's KWin
-headers and `verify-image.sh` refuses any other pairing. A Bazzite update can never
-leave them mismatched. A new base digest triggers a rebuild on the next scheduled run.
+headers, the package requires that KWin build, and `verify-image.sh` refuses any
+other pairing. A Bazzite update can never leave them mismatched. A new base digest
+triggers a rebuild on the next scheduled run.
 
 ### Repository layout
 
@@ -199,7 +200,8 @@ podman build \
   display out of 8-bit buffers, and Vibepollo 2.24.12+ then refuses every HDR launch
   on it ("Failed to activate the Linux private streaming display"). The overlay turns
   native routing on for releases that have the checked hook; older ones (2.18.x) keep
-  upstream's legacy routing.
+  upstream's legacy routing. A release that refuses HDR there but has no checked hook
+  stops the build for review instead of falling back.
 - **Desktop tray.** `vibepollo-tray` starts at Plasma login. Upstream's Fedora spec
   doesn't declare its PySide6 dependency, so the overlay adds `python3-pyside6`. Bazzite's
   versionlock makes dnf pick the build that matches the image's Qt (about 90 MiB with

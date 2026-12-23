@@ -83,6 +83,29 @@ def fix_tray_config_root(root: Path):
 KWIN_BRIDGE_OPTION = "VIBEPOLLO_IMAGE_KWIN_BRIDGE_VERIFIED"
 
 
+def kwin_bridge_switched(text: str) -> bool:
+    """The patched layout: the switch sits next to the Arch one in exactly the
+    two conditions (native allocator, verified render hook) and nowhere else."""
+    guarded = re.findall(
+        rf"^ *if\(VIBESHINE_ARCH_KWIN_BRIDGE_REFRESH OR {KWIN_BRIDGE_OPTION}"
+        r"(?: OR CMAKE_PROJECT_NAME STREQUAL PROJECT_NAME)?\)\n"
+        r" *target_compile_definitions\(vibeshine_kwin_gpu PRIVATE "
+        r"VIBESHINE_KWIN_(NATIVE_ALLOCATOR|VERIFIED_RENDER_HOOK)=1\)\n", text, re.M)
+    return (sorted(guarded) == ["NATIVE_ALLOCATOR", "VERIFIED_RENDER_HOOK"]
+            and text.count(KWIN_BRIDGE_OPTION) == 2
+            and text.count("VIBESHINE_ARCH_KWIN_BRIDGE_REFRESH") == 2
+            and text.count("VIBESHINE_KWIN_NATIVE_ALLOCATOR=1") == 1
+            and text.count("VIBESHINE_KWIN_VERIFIED_RENDER_HOOK=1") == 1)
+
+
+def hdr_needs_high_precision(root: Path) -> bool:
+    """Vibepollo 2.24.12+ refuses HDR capture from a scanout that is not high
+    precision: its high_precision_scanout test, in src/platform/linux/ today.
+    All of src/ is searched, so moving the file does not hide it."""
+    return any("high_precision_scanout" in p.read_text(errors="replace")
+               for p in (root / "src").rglob("*") if p.is_file())
+
+
 def fix_kwin_bridge_native(root: Path):
     """libvirtualdisplay: build the KWin GPU bridge with native routing.
     KWin 6.8 chooses an output's render device in
@@ -99,13 +122,23 @@ def fix_kwin_bridge_native(root: Path):
     f = root / "third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt"
     text = f.read_text()
     if KWIN_BRIDGE_OPTION in text:
+        if not kwin_bridge_switched(text):
+            die("kwin_bridge_native: switch present in an unexpected layout; review "
+                "third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt")
         print("kwin_bridge_native: switch already present; nothing to do")
         return
     if "VIBESHINE_KWIN_VERIFIED_RENDER_HOOK" not in text:
         # Releases before the verified hook (2.18.x) ship an older bridge that
         # was never run natively here; they keep upstream's legacy routing.
+        # A release that refuses HDR on 8-bit scanout needs the hook, so there
+        # its absence means upstream renamed or moved it: stop for review.
         # If upstream ever compiles the hook in unconditionally,
         # verify-image.sh rejects the unchecked library.
+        if hdr_needs_high_precision(root):
+            die("kwin_bridge_native: this release refuses HDR on a scanout that is not "
+                "high precision, but its KWin bridge has no verified render hook "
+                "(legacy routing would break HDR on the virtual display); review "
+                "third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt")
         print("kwin_bridge_native: no verified render hook in this release; keeping legacy routing")
         return
     pattern = re.compile(
@@ -113,8 +146,7 @@ def fix_kwin_bridge_native(root: Path):
         r" *target_compile_definitions\(vibeshine_kwin_gpu PRIVATE "
         r"VIBESHINE_KWIN_(?:NATIVE_ALLOCATOR|VERIFIED_RENDER_HOOK)=1\)\n)", re.M)
     new, n = pattern.subn(rf"\1 OR {KWIN_BRIDGE_OPTION}\2", text)
-    if n != 2 or new.count("VIBESHINE_KWIN_NATIVE_ALLOCATOR=1") != 1 or \
-            new.count("VIBESHINE_KWIN_VERIFIED_RENDER_HOOK=1") != 1:
+    if n != 2 or not kwin_bridge_switched(new):
         die("kwin_bridge_native: unexpected layout; review "
             "third-party/libvirtualdisplay-linux/src/driver/CMakeLists.txt")
     f.write_text(new)

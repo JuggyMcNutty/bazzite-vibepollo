@@ -91,9 +91,9 @@ ok "file capabilities and modes"
 bridge=/usr/lib64/libvibeshine-kwin-gpu.so
 kwin_hook=_ZNK4KWin10GpuManager26findCompatibleRenderDeviceEP10_drmDevice
 kwin_legacy_alloc=_ZN4KWin26GbmGraphicsBufferAllocatorC1EP10gbm_devicem
-exports_func() { # exports_func FILE SYMBOL
+exports_func() { # exports_func FILE SYMBOL: FILE defines SYMBOL with default (interposable) visibility
   readelf --dyn-syms --wide "$1" | awk -v s="$2" '
-    $4 == "FUNC" && ($5 == "GLOBAL" || $5 == "WEAK") && $7 != "UND" { sub(/@.*/, "", $8); if ($8 == s) found = 1 }
+    $4 == "FUNC" && ($5 == "GLOBAL" || $5 == "WEAK") && $6 == "DEFAULT" && $7 != "UND" { sub(/@.*/, "", $8); if ($8 == s) found = 1 }
     END { exit !found }'
 }
 command -v readelf >/dev/null || fail "readelf missing (needed to check the kwin bridge)"
@@ -102,8 +102,9 @@ kwin_pkg=kwin-$(rpm -q --qf '%{EVR}' kwin) || fail "kwin is not installed"
 if exports_func "$bridge" "$kwin_hook"; then
   [[ $kwin_abi == "$kwin_pkg" ]] ||
     fail "kwin bridge hooks the render-device lookup, but its ABI was checked against '${kwin_abi:-nothing}' and the image ships $kwin_pkg"
-  kwin_lib=$(find /usr/lib64 -maxdepth 1 -type f -name 'libkwin.so.*' | head -n1)
-  [[ -n $kwin_lib ]] || fail "libkwin not found"
+  mapfile -t kwin_libs < <(find /usr/lib64 -maxdepth 1 -type f -name 'libkwin.so.*')
+  [[ ${#kwin_libs[@]} -eq 1 ]] || fail "expected one libkwin, found: ${kwin_libs[*]:-none}"
+  kwin_lib=${kwin_libs[0]}
   exports_func "$kwin_lib" "$kwin_hook" ||
     fail "$kwin_lib does not export GpuManager::findCompatibleRenderDevice"
   if exports_func "$kwin_lib" "$kwin_legacy_alloc"; then

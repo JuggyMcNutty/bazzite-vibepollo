@@ -183,6 +183,13 @@ def main():
     if re.search(r"^%\{_bindir\}/vibepollo-tray$", s.text, re.M) and \
             not re.search(r"^Requires:.*pyside6", s.text, re.M | re.I):
         s.sub(r"^(Requires: python3 >= 3\.9)$", r"\1\nRequires: python3-pyside6", "tray Requires")
+    # 3c. The KWin bridge hooks a KWin function by symbol name and was checked
+    #     against one KWin build (scripts/build-rpms.sh defines
+    #     vibepollo_kwin_evr when it checked native routing). Tie the package
+    #     to that build, also for the RPMs attached to the GitHub release.
+    s.sub(r"^(Requires: python3 >= 3\.9)$",
+          r"\1\n%if 0%{?vibepollo_kwin_evr:1}\nRequires: kwin = %{vibepollo_kwin_evr}\n%endif",
+          "kwin Requires")
 
     # 4. Extra sources (after Source0).
     s.sub(r"^(Source0: .*)$", lambda m: m.group(1) + "\n" + EXTRA_SOURCES.rstrip("\n"), "Source0")
