@@ -24,12 +24,6 @@ emit() {
   printf '%s=%s\n' "$1" "$2"
 }
 
-api() {
-  local auth=()
-  [[ -n "${GITHUB_TOKEN:-}" ]] && auth=(-H "Authorization: Bearer $GITHUB_TOKEN")
-  curl -fsSL "${auth[@]}" -H 'Accept: application/vnd.github+json' "https://api.github.com/$1"
-}
-
 # --- upstream: newest release on the selected channel.
 if [[ -n "${VERSION_OVERRIDE:-}" ]]; then
   upstream=$VERSION_OVERRIDE
@@ -40,10 +34,9 @@ fi
   echo "unexpected upstream tag: '$upstream'" >&2; exit 1; }
 emit upstream_version "$upstream"
 
-# --- NetBird: latest stable release (RPM version has no leading "v").
-netbird=$(api repos/netbirdio/netbird/releases/latest | jq -r .tag_name)
-netbird=${netbird#v}
-[[ $netbird =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "unexpected netbird tag: '$netbird'" >&2; exit 1; }
+# --- NetBird: newest version its RPM repo can install. A GitHub release may be
+#     out before, or without, its RPMs in the repo.
+netbird=$(python3 -I "$(dirname "$0")/../netbird/latest-version.py")
 emit netbird_version "$netbird"
 
 entries=()

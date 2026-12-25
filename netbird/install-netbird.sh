@@ -4,19 +4,17 @@
 # Uses NetBird's signed RPM repo. Package scriptlets are skipped because they
 # call `netbird service install/start`, which needs a running systemd; the
 # vendor unit in /usr/lib/systemd/system replaces what that would generate.
-# Env: NETBIRD_VERSION  exact version to pin (default: latest in repo)
+# Env: NETBIRD_VERSION  exact version to pin (default: see latest-version.py)
 set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd)
 
 install -Dm0644 "$here/netbird.repo" /etc/yum.repos.d/netbird.repo
 rpm --import https://pkgs.netbird.io/yum/repodata/repomd.xml.key
 
-pkgs=(netbird netbird-ui)
-if [[ -n "${NETBIRD_VERSION:-}" ]]; then
-  pkgs=("netbird-$NETBIRD_VERSION" "netbird-ui-$NETBIRD_VERSION")
-fi
+NETBIRD_VERSION=${NETBIRD_VERSION:-$(python3 -I "$here/latest-version.py")}
 dnf5 -y --enablerepo=netbird --setopt=install_weak_deps=False \
-  --setopt=tsflags=noscripts install "${pkgs[@]}"
+  --setopt=tsflags=noscripts install \
+  "netbird-$NETBIRD_VERSION" "netbird-ui-$NETBIRD_VERSION"
 
 install -Dm0644 "$here/netbird.service" /usr/lib/systemd/system/netbird.service
 # Upstream ships the env file under /etc; it may hold a PKCS#11 PIN.

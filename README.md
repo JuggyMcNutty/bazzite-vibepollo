@@ -62,7 +62,7 @@ triggers a rebuild on the next scheduled run.
 | `scripts/verify-image.sh` | in-image gates (ldd, module vermagic and signer, caps, KWin bridge routing, no keys) |
 | `scripts/resolve-versions.sh` | what-to-build decision |
 | `scripts/gen-mok.sh` | one-time key generation |
-| `netbird/` | NetBird repo file, vendor systemd unit, install script |
+| `netbird/` | NetBird repo file, version lookup, vendor systemd unit, install script |
 | `scripts/ci/*.sh` | workflow steps |
 
 The overlays fail loudly when an upstream anchor disappears, so upstream packaging
@@ -158,7 +158,10 @@ once with either:
   and log in.
 
 State lives in `/var/lib/netbird` and survives image updates. NetBird updates come
-with image rebuilds: the scheduled job rebuilds when a new NetBird release appears.
+with image rebuilds: the scheduled job rebuilds once NetBird's RPM repo has both the
+daemon and the UI of a new version, which can be later than the GitHub release. If the
+repo has only one of them, the build keeps the previous version and the workflow run
+shows a warning.
 `netbird-ui` doesn't start automatically; add it to Plasma's autostart if you want
 the tray icon at login.
 

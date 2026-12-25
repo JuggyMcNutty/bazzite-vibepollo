@@ -51,7 +51,7 @@ FROM ${BASE_IMAGE}
 ARG VIBEPOLLO_VERSION
 ARG BASE_DIGEST=unknown
 ARG REPO_SHA=unknown
-# Pin NetBird (CI resolves the latest release); blank = newest in repo.
+# Pin NetBird (CI resolves the version); blank = newest installable from its repo.
 ARG NETBIRD_VERSION=
 
 LABEL org.opencontainers.image.title="bazzite-vibepollo" \
